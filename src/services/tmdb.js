@@ -1,0 +1,127 @@
+// TMDB client (runs in the main process so the token never reaches the UI).
+// Approach learned from Watcharoo / watchwhere: per-country availability comes from
+// GET /{movie|tv}/{id}/watch/providers, which returns results keyed by country code.
+const settings = require('./settings');
+
+const BASE = 'https://api.themoviedb.org/3';
+const TTL = 10 * 60 * 1000;
+const cache = new Map();
+const inflight = new Map();
+
+// The home page asks for a few hundred things at once; TMDB resets connections if we
+// open them all together, so requests queue up and run at most MAX_PARALLEL at a time.
+// Background work (badges for whole rows) goes in the low queue, so a title you click on isn't stuck behind it.
+const MAX_PARALLEL = 6;
+let running = 0;
+const queues = { high: [], low: [] };
+function limited(fn, low) {
+  return new Promise((resolve, reject) => {
+    const run = async () => {
+      running++;
+      try { resolve(await fn()); } catch (e) { reject(e); } finally { running--; (queues.high.shift() || queues.low.shift())?.(); }
+    };
+    running < MAX_PARALLEL ? run() : queues[low ? 'low' : 'high'].push(run);
+  });
+}
+
+async function fetchJson(url, path, token) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
+      if (res.status === 429 && attempt < 3) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue; }
+      if (!res.ok) throw Object.assign(new Error(`TMDB ${res.status} on ${path}`), { final: true });
+      return await res.json();
+    } catch (e) {
+      if (e.final || attempt >= 2) throw e;
+      await new Promise(r => setTimeout(r, 400 * (attempt + 1))); // network blip: retry
+    }
+  }
+}
+
+async function get(path, params = {}, { low = false } = {}) {
+  const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
+  const url = `${BASE}${path}${qs.toString() ? `?${qs}` : ''}`;
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.t < TTL) return hit.v;
+  if (inflight.has(url)) return inflight.get(url);
+  const token = settings.get().tmdbToken;
+  if (!token) throw new Error('No TMDB token set. Add it in Settings.');
+  const p = limited(() => fetchJson(url, path, token), low)
+    .then(v => { cache.set(url, { t: Date.now(), v }); return v; })
+    .finally(() => inflight.delete(url));
+  inflight.set(url, p);
+  return p;
+}
+
+// Normalises movie/tv results into one card shape the UI understands.
+function card(r, forcedType) {
+  const type = forcedType || r.media_type;
+  return {
+    id: r.id,
+    type,
+    title: r.title || r.name,
+    year: (r.release_date || r.first_air_date || '').slice(0, 4),
+    overview: r.overview,
+    poster: r.poster_path,
+    backdrop: r.backdrop_path,
+    rating: r.vote_average,
+    genreIds: r.genre_ids || (r.genres || []).map(g => g.id),
+    popularity: r.popularity,
+  };
+}
+
+const testConnection = () => get('/authentication');
+const trending = async () => (await get('/trending/all/week')).results.filter(r => r.media_type !== 'person').map(r => card(r));
+
+async function search(query, page = 1) {
+  const data = await get('/search/multi', { query, page, include_adult: false });
+  return data.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => card(r));
+}
+
+async function details(type, id) {
+  const d = await get(`/${type}/${id}`, { append_to_response: 'credits,content_ratings,release_dates,external_ids' });
+  const base = card(d, type);
+  let cert = '';
+  if (type === 'tv') cert = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === 'IN' || r.iso_3166_1 === 'US')?.rating || '';
+  else cert = (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'IN' || r.iso_3166_1 === 'US')?.release_dates?.[0]?.certification || '';
+  return {
+    ...base,
+    genres: d.genres || [],
+    runtime: d.runtime || d.episode_run_time?.[0] || null,
+    tagline: d.tagline,
+    certification: cert,
+    cast: (d.credits?.cast || []).slice(0, 10).map(c => ({ name: c.name, character: c.character, photo: c.profile_path })),
+    seasons: (d.seasons || []).filter(s => s.season_number > 0).map(s => ({
+      number: s.season_number, name: s.name, episodeCount: s.episode_count, poster: s.poster_path, airDate: s.air_date,
+    })),
+    numberOfSeasons: d.number_of_seasons,
+    imdbId: d.external_ids?.imdb_id || d.imdb_id,
+  };
+}
+
+async function season(tvId, number) {
+  const s = await get(`/tv/${tvId}/season/${number}`);
+  return {
+    number: s.season_number,
+    name: s.name,
+    overview: s.overview,
+    episodes: (s.episodes || []).map(e => ({
+      number: e.episode_number, season: e.season_number, name: e.name, overview: e.overview,
+      still: e.still_path, airDate: e.air_date, runtime: e.runtime, rating: e.vote_average,
+    })),
+  };
+}
+
+const watchProviders = async (type, id, opts) => (await get(`/${type}/${id}/watch/providers`, {}, opts)).results || {};
+
+async function genres() {
+  const [m, t] = await Promise.all([get('/genre/movie/list'), get('/genre/tv/list')]);
+  return { movie: m.genres, tv: t.genres };
+}
+
+async function discover(type, params, opts) {
+  const data = await get(`/discover/${type}`, { sort_by: 'popularity.desc', include_adult: false, ...params }, opts);
+  return { results: data.results.map(r => card(r, type)), totalPages: data.total_pages };
+}
+
+module.exports = { get, testConnection, trending, search, details, season, watchProviders, genres, discover, card };

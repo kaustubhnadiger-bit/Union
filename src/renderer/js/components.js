@@ -1,0 +1,140 @@
+// Reusable UI pieces: service logos, availability badges, cards, rows, hero, and the Play flow.
+window.C = (() => {
+  const { h, img, flag, countryName, toast, modal, state } = U;
+
+  const provider = key => state.providers.find(p => p.key === key);
+
+  function logo(key, title) {
+    const p = provider(key);
+    if (!p) return h('div.logo.text', { title: title || key, style: { background: '#48484a' } }, String(key).slice(0, 2).toUpperCase());
+    if (!p.logo) return h('div.logo.text', { title: p.name, style: { background: p.color } }, p.name.slice(0, 2).toUpperCase());
+    return h('div.logo', { title: p.name }, h('img', { src: img(p.logo, 'w92'), alt: p.name, loading: 'lazy' }));
+  }
+
+  // ✅ / 🌍 / ❌ / 💰 badge from the main process's availability decision.
+  function badge(avail, { long = false } = {}) {
+    if (!avail) return null;
+    const here = U.countryName(avail.region || state.region?.country || state.settings?.homeCountry || 'IN');
+    switch (avail.status) {
+      case 'available': return h('span.badge.available', { title: `Watch now in ${here}` }, long ? `✓ Watch now in ${here}` : '✓ Available');
+      case 'vpn': {
+        const cs = avail.vpnCountries || [];
+        return h('span.badge.vpn', { title: `Not in ${here} on your services. Available in: ${cs.map(countryName).join(', ')}` }, `🌍 VPN · ${cs.slice(0, 2).join(', ')}${cs.length > 2 ? ` +${cs.length - 2}` : ''}`);
+      }
+      case 'other': return h('span.badge.other', { title: 'Only on services you don’t have' }, long ? '✕ Not on your services' : '✕ Not yours');
+      case 'rent': return h('span.badge.rent', { title: 'Rent or buy only' }, '₹ Rent/Buy');
+      default: return h('span.badge.none', {}, long ? 'Not streaming here' : '—');
+    }
+  }
+
+  // Logos to show on a card: my services here first, then my services abroad.
+  function cardLogos(avail) {
+    if (!avail) return [];
+    const keys = avail.here.mine.length ? avail.here.mine : Object.keys(avail.abroad || {});
+    return keys.slice(0, 3).map(k => logo(k));
+  }
+
+  function card(item, { variant = 'landscape' } = {}) {
+    const poster = variant === 'poster';
+    const src = poster ? img(item.poster, 'w342') : img(item.backdrop || item.poster, 'w780');
+    const top = h('div.card-top', {}, h('div.logos', {}, cardLogos(item.avail)), item.avail?.status === 'none' ? null : badge(item.avail));
+    return h(`div.card${poster ? '.poster' : ''}`, { onclick: () => location.hash = `#/title/${item.type}/${item.id}`, title: item.title },
+      h('div.card-img', {}, src ? h('img', { src, alt: '', loading: 'lazy' }) : h('div.skeleton', { style: { position: 'absolute', inset: 0 } }), top, h('div.card-title', {}, item.title)),
+      h('div.card-meta', {}, h('span', {}, [item.type === 'tv' ? 'TV Show' : 'Movie', item.year].filter(Boolean).join(' · ')), item.rating ? h('span', {}, `★ ${item.rating.toFixed(1)}`) : null));
+  }
+
+  function skeletonCards(n = 6, poster = false) {
+    return Array.from({ length: n }, () => h(`div.card${poster ? '.poster' : ''}`, {}, h('div.card-img.skeleton')));
+  }
+
+  // A horizontal row. loader() returns a promise of items.
+  function row(title, loader, { sub, variant, emptyText = 'Nothing here right now.', render } = {}) {
+    const track = h('div.row-track', {}, skeletonCards(6, variant === 'poster'));
+    const scroll = dir => track.scrollBy({ left: dir * track.clientWidth * 0.85 });
+    const el = h('section.row', {},
+      h('div.row-head', {}, h('h2.row-title', {}, title), sub ? h('span.row-sub', {}, sub) : null),
+      h('div.row-wrap', {}, h('button.row-arrow', { onclick: () => scroll(-1) }, '‹'), track, h('button.row-arrow.right', { onclick: () => scroll(1) }, '›')));
+    Promise.resolve(loader()).then(items => {
+      track.replaceChildren(...(items.length ? items.map(i => (render ? render(i) : card(i, { variant }))) : [h('div.row-empty', {}, emptyText)]));
+      if (!items.length && el.dataset.hideEmpty) el.remove();
+    }).catch(err => track.replaceChildren(h('div.row-empty', {}, `Couldn't load: ${err.message}`)));
+    return el;
+  }
+
+  function hero(items) {
+    let i = 0, timer;
+    const slides = items.map((it, idx) => h(`div.hero-slide${idx === 0 ? '.on' : ''}`, {}, h('img', { src: img(it.backdrop, 'original'), alt: '' })));
+    const info = h('div.hero-info');
+    const dots = h('div.hero-dots', {}, items.map((_, idx) => h(`button${idx === 0 ? '.on' : ''}`, { onclick: () => go(idx, true) })));
+    function renderInfo(it) {
+      info.replaceChildren(
+        h('div.hero-kicker', {}, it.type === 'tv' ? 'Featured Series' : 'Featured Film'),
+        h('h1.hero-title', {}, it.title),
+        h('div.hero-meta', {}, badge(it.avail, { long: true }), h('span', {}, [it.year, it.type === 'tv' ? 'TV' : 'Movie', it.rating ? `★ ${it.rating.toFixed(1)}` : ''].filter(Boolean).join(' · ')), h('div.logos', {}, cardLogos(it.avail))),
+        h('p.hero-overview', {}, it.overview),
+        h('div.actions', {},
+          h('button.btn.btn-primary', { onclick: () => playTitle(it) }, '▶ Play'),
+          h('button.btn.btn-glass', { onclick: () => location.hash = `#/title/${it.type}/${it.id}` }, 'ⓘ More Info')));
+    }
+    function go(idx, user) {
+      slides[i].classList.remove('on'); dots.children[i].classList.remove('on');
+      i = (idx + items.length) % items.length;
+      slides[i].classList.add('on'); dots.children[i].classList.add('on');
+      renderInfo(items[i]);
+      if (user) restart();
+    }
+    const restart = () => { clearInterval(timer); timer = setInterval(() => { if (!document.body.contains(el)) return clearInterval(timer); go(i + 1); }, 8000); };
+    const el = h('section.hero', {}, slides, info, dots);
+    renderInfo(items[0]); restart();
+    return el;
+  }
+
+  // ---------- Play flow (shared by hero, details, episodes) ----------
+  async function playTitle(item, { season, episode, service } = {}) {
+    toast(`Finding ${item.title}${season ? ` S${season} E${episode}` : ''}…`, { ms: 2200 });
+    try {
+      const r = await union.play.title({ type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service });
+      if (r.ok) {
+        const p = provider(r.player.service);
+        toast(`Opening on ${p?.name || r.player.service}${r.source === 'search' ? ' (via search)' : ''}. Press Esc to come back.`);
+        return;
+      }
+      if (r.reason === 'vpn') return vpnPrompt(item, r, { season, episode });
+      const others = (r.others || []).map(k => provider(k)?.name || k).join(', ');
+      modal({
+        title: 'Not on your services here',
+        body: others ? `${item.title} is on ${others} in ${countryName(r.region)}, which isn't in your services.` : `${item.title} isn't streaming in ${countryName(r.region)} right now.`,
+        actions: [{ label: 'OK', primary: true }],
+      });
+    } catch (e) { toast(`Couldn't start playback: ${e.message}`, { error: true }); }
+  }
+
+  function vpnPrompt(item, r, ep) {
+    const s = state.settings;
+    const proxyCountries = (s?.proxies || []).map(p => p.country);
+    const best = r.vpnCountries.find(c => proxyCountries.includes(c)) || r.vpnCountries[0];
+    const where = Object.entries(r.abroad || {}).map(([k, cs]) => `${provider(k)?.name || k}: ${cs.slice(0, 6).map(c => `${flag(c)} ${c}`).join('  ')}`);
+    const body = h('div', {},
+      h('p', {}, `${item.title} isn't on your services in ${countryName(r.region)}. It's available abroad on:`),
+      h('div.flags', {}, where.map(w => h('span.flag', {}, w))),
+      h('p', { style: { marginTop: '14px', fontSize: '12.5px' } }, 'Heads-up: services can block VPNs, and some subscriptions only work in their home country. The Union only switches on your own VPN; it never hides it.'));
+    const actions = [{ label: 'Cancel' }];
+    if (proxyCountries.includes(best)) {
+      actions.push({ label: `Switch to ${flag(best)} ${best} & Play`, primary: true, onClick: async () => {
+        try { const st = await union.vpn.on(best); U.set({ region: st.detected }); toast(`VPN on: you appear to be in ${countryName(st.detected.country || best)}`); await playTitle(item, ep); }
+        catch (e) { toast(e.message, { error: true }); }
+      } });
+    } else {
+      actions.push({ label: 'Open NordVPN', onClick: () => union.vpn.openApp() });
+      actions.push({ label: 'I’ve connected — check again', primary: true, onClick: async () => {
+        const st = await union.vpn.status(true);
+        U.set({ region: st.detected });
+        toast(`You appear to be in ${flag(st.detected.country)} ${countryName(st.detected.country)}`);
+        if (st.detected.country && st.detected.country !== r.region) await playTitle(item, ep);
+      } });
+    }
+    modal({ title: `🌍 Needs VPN · try ${flag(best)} ${countryName(best)}`, body, actions });
+  }
+
+  return { logo, badge, card, row, hero, playTitle, skeletonCards, provider };
+})();

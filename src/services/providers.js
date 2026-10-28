@@ -1,0 +1,80 @@
+// Provider registry: every streaming service the app knows how to open.
+// TMDB provider ids were checked live on 28 Oct 2026 (/watch/providers/*?watch_region=IN and US).
+// JustWatch uses the same numeric ids for its "packageId", so one list serves both.
+// Add-on channels (e.g. "Apple TV Amazon Channel", id 2243) are deliberately NOT listed:
+// they need a separate subscription, so they must not count as the real service.
+
+const PROVIDERS = [
+  {
+    key: 'netflix',
+    name: 'Netflix',
+    color: '#e50914',
+    tmdbIds: [8, 175, 1796], // Netflix, Netflix Kids, Netflix Standard with Ads
+    logo: '/rK1KljqmbvO9HQa1PBFLILWah72.png',
+    domains: ['netflix.com', 'nflxext.com', 'nflxvideo.net', 'nflximg.net', 'nflxso.net'],
+    loginUrl: 'https://www.netflix.com/login',
+    homeUrl: 'https://www.netflix.com/browse',
+    searchUrl: q => `https://www.netflix.com/search?q=${encodeURIComponent(q)}`,
+  },
+  {
+    key: 'prime',
+    name: 'Prime Video',
+    color: '#00a8e1',
+    tmdbIds: [119, 9, 2100], // Amazon Prime Video (IN), Amazon Prime Video (US/others), with Ads
+    logo: '/gMZdpavHmxFNnLpMHwVxfqeux2g.png',
+    domains: ['primevideo.com', 'amazon.com', 'amazon.in', 'amazon.co.uk', 'media-amazon.com', 'amazonvideo.com', 'aiv-cdn.net', 'aiv-delivery.net'],
+    loginUrl: 'https://www.primevideo.com/auth-redirect',
+    homeUrl: 'https://www.primevideo.com/',
+    searchUrl: q => `https://www.primevideo.com/search/ref=atv_nb_sug?phrase=${encodeURIComponent(q)}`,
+    // JustWatch hands out app.primevideo.com / watch.amazon.com links; the website form is primevideo.com/detail/...
+    fixUrl: u => u.replace(/^https:\/\/(app\.primevideo\.com|watch\.amazon\.com)\/detail\?gti=/, 'https://www.primevideo.com/detail/'),
+  },
+  {
+    key: 'hotstar',
+    name: 'JioHotstar',
+    color: '#1f80e0',
+    tmdbIds: [2336, 122], // JioHotstar, old "Hotstar" id
+    logo: '/ledoS6EgdjTNq8F1e6wubUQer18.png',
+    domains: ['hotstar.com', 'jiohotstar.com', 'hotstarext.com', 'akamaized.net'],
+    loginUrl: 'https://www.hotstar.com/in/mypage',
+    homeUrl: 'https://www.hotstar.com/in/home',
+    searchUrl: q => `https://www.hotstar.com/in/explore?search_query=${encodeURIComponent(q)}`,
+  },
+  {
+    key: 'appletv',
+    name: 'Apple TV',
+    color: '#8e8e93',
+    tmdbIds: [350], // subscription only; 2 = "Apple TV Store" is rent/buy
+    logo: '/9icYBfYFcwgCbky5VdGUIKJ4C5i.png',
+    domains: ['apple.com', 'tv.apple.com', 'mzstatic.com', 'icloud.com'],
+    loginUrl: 'https://tv.apple.com/in',
+    homeUrl: 'https://tv.apple.com/in',
+    searchUrl: q => `https://tv.apple.com/in/search?term=${encodeURIComponent(q)}`,
+  },
+  {
+    key: 'fancode',
+    name: 'FanCode',
+    color: '#ff5722',
+    tmdbIds: [], // live sports only, not in TMDB
+    logo: null,
+    domains: ['fancode.com', 'dreamsports.group'],
+    loginUrl: 'https://www.fancode.com/',
+    homeUrl: 'https://www.fancode.com/',
+    // ⚠️ VERIFY: the F1 landing page path on FanCode.
+    f1Url: 'https://www.fancode.com/formula1',
+    searchUrl: () => 'https://www.fancode.com/',
+  },
+];
+
+const byKey = Object.fromEntries(PROVIDERS.map(p => [p.key, p]));
+const byTmdbId = new Map();
+for (const p of PROVIDERS) for (const id of p.tmdbIds) byTmdbId.set(id, p.key);
+
+// TMDB/JustWatch provider id -> our service key (or null if it's a service we don't model).
+function keyForProviderId(id) { return byTmdbId.get(Number(id)) || null; }
+
+function publicList() {
+  return PROVIDERS.map(({ key, name, color, logo, tmdbIds }) => ({ key, name, color, logo, tmdbIds }));
+}
+
+module.exports = { PROVIDERS, byKey, keyForProviderId, publicList };

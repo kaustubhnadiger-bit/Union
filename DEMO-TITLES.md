@@ -8,6 +8,14 @@ Legend: ✅ watchable in India on your services · 🌍 needs VPN (only on your 
 
 ---
 
+## ⭐ Headliners (owner's picks, first in the app's hero carousel)
+| Title | Type | TMDB id | In India on your services | Why it's good for the demo |
+|---|---|---|---|---|
+| **Severance** | TV, 3 seasons | tv/95396 | Apple TV ✅ | JustWatch gives **exact episode links** on Apple TV, so "Play S1 E2" is the most reliable episode-level demo. Available on Apple TV in 83 countries. |
+| **House M.D.** | TV, 8 seasons | tv/1408 | Netflix ✅, JioHotstar ✅ | Two of your services at once (both Play buttons appear), lots of seasons for the season picker, streams in 137 countries. JioHotstar has episode links too. |
+
+---
+
 ## 1. ✅ Available in India, one per service (proves Play on each service)
 | Title | Type | TMDB id | Service in India | Seasons |
 |---|---|---|---|---|
@@ -18,6 +26,7 @@ Legend: ✅ watchable in India on your services · 🌍 needs VPN (only on your 
 | Panchayat | TV | tv/101352 | Prime Video | 5 |
 | The Family Man | TV | tv/93352 | Prime Video | 3 |
 | Mirzapur | TV | tv/84105 | Prime Video | 3 |
+| House M.D. | TV | tv/1408 | JioHotstar (also Netflix) | 8 |
 | House of the Dragon | TV | tv/94997 | JioHotstar | 3 |
 | The Bear | TV | tv/136315 | JioHotstar | 5 |
 | Shōgun | TV | tv/126308 | JioHotstar | 1 |

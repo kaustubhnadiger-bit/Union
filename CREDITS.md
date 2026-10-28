@@ -1,0 +1,36 @@
+# Credits: what The Union is built on
+
+The Union is a reverse-engineering project. We studied how these open-source projects work, then rebuilt and combined their ideas, going "beyond the original" with one unified interface, region and VPN awareness, and Play with no clicks on the streaming site.
+
+Licenses were checked on 29 Oct 2026 using the GitHub API (`gh api repos/<owner>/<repo>`).
+
+| Project | License | What we took | Copied code or re-implemented? |
+|---|---|---|---|
+| [castlabs/electron-releases](https://github.com/castlabs/electron-releases) | MIT | **The engine.** Electron with Google's Widevine CDM (v44.9.3+wvcus). Startup pattern `components.whenReady()` before opening DRM windows. | Used as a dependency (unmodified) |
+| [castLabs EVS](https://github.com/castlabs/electron-releases/wiki/EVS) | Free service | VMP signing (`castlabs_evs.vmp sign-pkg`), with the macOS rule "VMP-sign before code-signing" | Called from `scripts/evs-sign.js` |
+| [hmmhmmhm/aka-browser](https://github.com/hmmhmmhm/aka-browser) | MIT | electron-builder setup (`electronDist` pointing at the castLabs binary), and an `afterPack` EVS hook that checks Python, castlabs-evs and the EVS account, then signs. Note from its code: don't bundle the CDM by hand; castLabs' component updater installs it. | Approach adapted; `scripts/evs-sign.js` written fresh in plain JS |
+| [Alex313031/StreamDock](https://github.com/Alex313031/StreamDock) | MIT | Idea of a castLabs-based streaming viewer that automates the services' web players (auto-skip, binge mode across Apple TV, Netflix, Prime…) | Re-implemented (`src/player/automation/*`) |
+| [Dreamlinerm/Netflix-Prime-Auto-Skip](https://github.com/Dreamlinerm/Netflix-Prime-Auto-Skip) | **GPL-3.0** | Knowledge of Netflix's `data-uia` button names (`player-skip-intro`, `player-skip-recap`, `player-skip-preplay`) and Prime's skip element | **No code copied** (GPL); facts re-implemented from scratch |
+| [vijayalakshmik8/auto-skip-for-netflix-and-prime](https://github.com/vijayalakshmik8/auto-skip-for-netflix-and-prime) | No clear license | Reference for Hotstar intro/recap skipping | **No code copied**; idea only |
+| [ferdium/ferdium-app](https://github.com/ferdium/ferdium-app) | Apache-2.0 | Per-service "recipes", one persistent session so logins are kept, and user-agent cleanup (strip `Electron/x`) | Re-implemented (`src/player`, `main.js`) |
+| [efenow/watcharoo](https://github.com/efenow/watcharoo) | No license | Using TMDB `/{movie,tv}/{id}/watch/providers` for per-country availability | **No code copied**; approach only |
+| [AlfreMK/watchwhere](https://github.com/AlfreMK/watchwhere) | MIT | Simple "change country → see platform" idea | Approach only |
+| [Electronic-Mango/simple-justwatch-python-api](https://github.com/Electronic-Mango/simple-justwatch-python-api) | MIT | **Reverse-engineered JustWatch GraphQL API** (`https://apis.justwatch.com/graphql`): the `GetSearchTitles` / `GetTitleNode` queries, `externalIds.tmdbId`, and `offers[].standardWebURL` deep links | Queries ported to JavaScript and trimmed (`src/services/justwatch.js`); MIT notice in `THIRD_PARTY_LICENSES/` |
+| [u61d/netflix-linux](https://github.com/u61d/netflix-linux) | MIT | Extra reference: castLabs Netflix app with profiles and auto-skip | Reference only |
+| [jolpica/jolpica-f1](https://github.com/jolpica/jolpica-f1) | Apache-2.0 | Formula 1 schedule API (`https://api.jolpi.ca/ergast/f1/current.json`), the successor to Ergast | Used as a web API |
+| [apify/proxy-chain](https://github.com/apify/proxy-chain) | Apache-2.0 | Planned: a local bridge for NordVPN's SOCKS5 proxies (Chromium can't send SOCKS5 passwords) | Not used yet |
+
+## Data sources
+- **TMDB** for images, descriptions, seasons, episodes and watch providers. *This product uses the TMDB API but is not endorsed or certified by TMDB.* TMDB's where-to-watch data is provided by JustWatch.
+- **JustWatch** (unofficial GraphQL API) for direct links to each service's title or episode page. Requests are cached and kept low.
+- **Jolpica-F1** for the F1 calendar.
+- **ipapi.co / ipinfo.io / country.is** for "which country am I in?" detection.
+
+## Explicitly NOT used
+`Mikky1997/EZstream` and `LTMCEO/streaming` (Streambert). They pull video from unofficial or pirate sources.
+
+## What we did NOT do
+- No DRM circumvention: video only plays through castLabs' official Widevine CDM, on each service's own website, with your own subscription.
+- No VPN-detection evasion: the VPN switch only turns on your own VPN or proxy. If a service blocks it, the app says so.
+- No password handling: you type your logins into each service's official page.
+- No Apple branding: the interface is inspired by the Apple TV app's style, and the name and logo are our own.

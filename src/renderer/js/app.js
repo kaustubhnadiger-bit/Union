@@ -1,0 +1,132 @@
+// App shell: router, theme, top-nav state, search box, player events.
+window.App = (() => {
+  const { h, toast, flag, countryName, state } = U;
+  const view = document.getElementById('view');
+
+  // ---------- theme ----------
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  function applyTheme(choice = state.settings?.theme || 'system') {
+    const mode = choice === 'system' ? (media.matches ? 'dark' : 'light') : choice;
+    document.documentElement.dataset.theme = mode;
+  }
+  media.addEventListener('change', () => applyTheme());
+  document.getElementById('themeBtn').addEventListener('click', async () => {
+    const order = ['dark', 'light', 'system'];
+    const next = order[(order.indexOf(state.settings.theme) + 1) % order.length];
+    U.set({ settings: await union.settings.set({ theme: next }) });
+    applyTheme(next);
+    toast(`Theme: ${next[0].toUpperCase()}${next.slice(1)}`, { ms: 1500 });
+  });
+
+  // ---------- nav chrome ----------
+  function renderRegion() {
+    const pill = document.getElementById('regionPill');
+    const c = state.region?.country;
+    const home = state.settings?.homeCountry;
+    pill.textContent = c ? `${flag(c)} ${c === home ? countryName(c) : `${c} · VPN`}` : `${flag(home)} ${home || '…'}`;
+    pill.classList.toggle('away', Boolean(c && home && c !== home));
+    pill.title = c ? `Detected: ${countryName(c)}${state.region?.city ? ` (${state.region.city})` : ''}. Click to re-check.` : 'Detecting your country…';
+  }
+  document.getElementById('regionPill').addEventListener('click', async () => {
+    const r = await union.region.detect(true);
+    U.set({ region: r }); toast(r.country ? `You appear to be in ${flag(r.country)} ${countryName(r.country)}` : 'Couldn’t detect your country');
+  });
+
+  async function refreshChrome() {
+    const s = await union.settings.get();
+    U.set({ settings: s });
+    document.getElementById('demoChip').classList.toggle('hidden', !s.demoMode?.enabled);
+    try {
+      const live = await union.live.list();
+      document.getElementById('liveTab').innerHTML = live.live.length ? '<span class="dot"></span>Live' : 'Live';
+    } catch { /* offline */ }
+  }
+
+  function markTab(hash) {
+    document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', hash.startsWith(t.dataset.route)));
+  }
+
+  // ---------- router ----------
+  async function route() {
+    const hash = location.hash || '#/home';
+    const [, name, a, b] = hash.split('?')[0].split('/');
+    markTab(hash);
+    window.scrollTo(0, 0);
+    try {
+      if (name === 'home') await Views.home(view);
+      else if (name === 'browse') await Views.browse(view, a || 'all');
+      else if (name === 'search') {
+        const q = new URLSearchParams(hash.split('?')[1]).get('q') || '';
+        await Views.search(view, q);
+      } else if (name === 'title') await Views.details(view, a, Number(b));
+      else if (name === 'live') await Views.live(view);
+      else if (name === 'settings') await Views.settings(view);
+      else location.hash = '#/home';
+    } catch (e) {
+      view.replaceChildren(h('div.state', {}, h('h3', {}, 'Something went wrong'), e.message));
+    }
+  }
+  window.addEventListener('hashchange', route);
+  document.addEventListener('click', e => {
+    const r = e.target.closest('[data-route]');
+    if (r) location.hash = r.dataset.route;
+  });
+
+  // ---------- search ----------
+  const input = document.getElementById('searchInput');
+  const go = U.debounce(() => {
+    const q = input.value.trim();
+    if (q.length >= 2) location.hash = `#/search?q=${encodeURIComponent(q)}`;
+  }, 300);
+  input.addEventListener('input', go);
+  input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; input.blur(); } });
+  document.addEventListener('keydown', e => { if ((e.metaKey && e.key === 'f') || (e.key === '/' && document.activeElement !== input)) { e.preventDefault(); input.focus(); } });
+
+  // ---------- filters ----------
+  document.getElementById('filterBtn').addEventListener('click', F.open);
+  document.getElementById('scrim').addEventListener('click', F.close);
+
+  // ---------- player events ----------
+  union.play.onEvent(evt => {
+    const name = C.provider(evt.service)?.name || evt.service;
+    switch (evt.type) {
+      case 'login': toast(`Log in to ${name} once in the player window. The Union will remember it.`, { ms: 7000 }); break;
+      case 'logged-in': toast(`Signed in to ${name} ✓`); break;
+      case 'playing': toast(`Playing on ${name}. Esc or ✕ brings you back.`, { ms: 3000 }); break;
+      case 'timeout': toast(`${name} didn't start by itself. Press Play on the page; you're still in The Union.`, { ms: 7000 }); break;
+      case 'error': {
+        const msgs = {
+          vpn: `${name} blocked playback because it detected a VPN/proxy. Turn the VPN off or try another service.`,
+          drm: `${name} refused this app's video player. Netflix and Prime only play in the signed build (npm run dist).`,
+          region: `${name} says this isn't available in your current country.`,
+          subscription: `${name} needs a subscription or pass for this.`,
+          network: `Couldn't load ${name}: ${evt.detail}`,
+          crash: `The player crashed (${evt.detail}).`,
+        };
+        U.modal({ title: 'Playback problem', body: msgs[evt.kind] || `${name}: ${evt.detail || 'Something went wrong.'}`, actions: [{ label: 'OK', primary: true }] });
+        break;
+      }
+      case 'closed': refreshChrome(); break;
+      case 'debug': console.debug('[player]', evt); break;
+    }
+  });
+
+  // ---------- boot ----------
+  async function boot() {
+    const [settings, providers, filterOptions] = await Promise.all([union.settings.get(), union.providers(), union.catalog.filters().catch(() => ({ genres: [] }))]);
+    U.set({ settings, providers, filterOptions, filters: { ...F.DEFAULT } });
+    applyTheme(settings.theme);
+    U.subscribe(renderRegion);
+    renderRegion();
+    union.region.onChange(r => U.set({ region: r }));
+    union.region.detect(false).then(r => U.set({ region: r })).catch(() => {});
+    union.engine.onChange(e => { U.set({ engine: e }); if (!e.ready) toast(`Playback engine problem: ${e.error || 'Widevine not ready'}`, { error: true }); });
+    refreshChrome();
+    setInterval(refreshChrome, 60000);
+    F.updateCount();
+    route();
+  }
+  boot();
+
+  return { applyTheme, refreshChrome, route };
+})();

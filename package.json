@@ -1,0 +1,43 @@
+{
+  "name": "the-union",
+  "productName": "The Union",
+  "version": "0.1.0",
+  "description": "One Apple-TV-style app for all your streaming services: search, where-to-watch by country, VPN awareness, zero-click Play, and Live sports.",
+  "main": "main.js",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac --dir --arm64",
+    "dist:dmg": "electron-builder --mac dmg --arm64",
+    "evs:signup": "python3 -m castlabs_evs.account signup",
+    "evs:verify": "python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64"
+  },
+  "build": {
+    "appId": "com.theunion.app",
+    "productName": "The Union",
+    "electronDist": "node_modules/electron/dist",
+    "npmRebuild": false,
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "src/**/*",
+      "package.json"
+    ],
+    "afterPack": "scripts/evs-sign.js",
+    "mac": {
+      "target": "dir",
+      "category": "public.app-category.entertainment",
+      "identity": null,
+      "hardenedRuntime": false
+    }
+  },
+  "devDependencies": {
+    "electron": "github:castlabs/electron-releases#v44.9.3+wvcus",
+    "electron-builder": "^26.0.12"
+  }
+}

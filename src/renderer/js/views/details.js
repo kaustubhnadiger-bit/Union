@@ -1,0 +1,95 @@
+Views.details = async function details(root, type, id) {
+  const { h, img, flag, countryName, runtime, fmtDate } = U;
+  root.replaceChildren(h('div.page', {}, h('div.detail-hero.skeleton')));
+
+  let d, avail;
+  try {
+    [d, avail] = await Promise.all([union.title.details(type, id), union.title.availability(type, id)]);
+  } catch (e) {
+    root.replaceChildren(h('div.state', {}, h('h3', {}, 'Couldn’t load this title'), e.message));
+    return;
+  }
+  const item = { ...d, avail };
+  const region = avail.region;
+
+  // ---------- header ----------
+  const meta = [d.year, type === 'tv' ? `${d.numberOfSeasons} Season${d.numberOfSeasons === 1 ? '' : 's'}` : runtime(d.runtime), d.certification, d.rating ? `★ ${d.rating.toFixed(1)}` : '']
+    .filter(Boolean).join(' · ');
+  const playable = avail.status === 'available';
+  const header = h('section.detail-hero', {},
+    d.backdrop ? h('img', { src: img(d.backdrop, 'original'), alt: '' }) : null,
+    h('div.detail-info', {},
+      h('div.hero-kicker', {}, d.genres.map(g => g.name).join(' · ')),
+      h('h1.hero-title', {}, d.title),
+      h('div.hero-meta.page-badges', {}, C.badge(avail, { long: true }), h('span', {}, meta)),
+      d.tagline ? h('div', { style: { fontStyle: 'italic', color: 'var(--text-2)', marginBottom: '10px' } }, d.tagline) : null,
+      h('p.hero-overview', { style: { WebkitLineClamp: 4 } }, d.overview),
+      h('div.actions', {},
+        h('button.btn.btn-primary', { onclick: () => C.playTitle(item) }, playable ? (type === 'tv' ? '▶ Play' : '▶ Play Movie') : avail.status === 'vpn' ? '🌍 Play with VPN' : '▶ Play'),
+        avail.here.mine.length > 1 ? avail.here.mine.slice(1).map(k => h('button.btn.btn-glass', { onclick: () => C.playTitle(item, { service: k }) }, `on ${C.provider(k)?.name}`)) : null,
+        avail.perCountry?.[region]?.link ? h('button.btn.btn-glass', { onclick: () => union.openExternal(avail.perCountry[region].link) }, 'Open in Browser ↗') : null)));
+
+  // ---------- where to watch ----------
+  const whereItems = [];
+  for (const k of avail.here.mine) whereItems.push(h('div.where-item', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `✓ Included in your subscription · ${flag(region)} ${countryName(region)}`)),
+    h('button.btn.btn-primary.btn-sm', { onclick: () => C.playTitle(item, { service: k }) }, '▶ Play')));
+  for (const [k, cs] of Object.entries(avail.abroad)) {
+    if (avail.here.mine.includes(k)) continue;
+    whereItems.push(h('div.where-item', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `🌍 Needs VPN: available in ${cs.length} countr${cs.length === 1 ? 'y' : 'ies'}`),
+      h('div.flags', {}, cs.slice(0, 12).map(c => h('span.flag', { title: countryName(c) }, flag(c), c)), cs.length > 12 ? h('span.flag', {}, `+${cs.length - 12}`) : null))));
+  }
+  for (const k of avail.here.others) {
+    const name = C.provider(k)?.name || k;
+    whereItems.push(h('div.where-item', {}, C.logo(k, name), h('div.grow', {}, h('b', {}, name), h('small', {}, `✕ Not one of your services · ${countryName(region)}`))));
+  }
+  if (avail.here.rentBuy.length) whereItems.push(h('div.where-item', {}, h('div.logo.text', { style: { background: '#8e6d00' } }, '₹'), h('div.grow', {}, h('b', {}, 'Rent or buy'), h('small', {}, avail.here.rentBuy.slice(0, 4).join(', ')))));
+  if (!whereItems.length) whereItems.push(h('div.where-item', {}, h('div.grow', {}, h('b', {}, 'Not streaming anywhere we know of'), h('small', {}, 'TMDB has no streaming data for this title.'))));
+
+  const main = h('div', {},
+    h('h2.section-title', {}, 'Where to Watch'),
+    h('div.where', {}, whereItems),
+    avail.status !== 'available' && avail.vpnCountries.length ? h('p', { style: { color: 'var(--text-2)', fontSize: '12.5px', marginTop: '10px' } },
+      'Some subscriptions only work in their home country (for example JioHotstar is India-only), and services may block VPNs.') : null);
+
+  // ---------- seasons + episodes ----------
+  if (type === 'tv' && d.seasons.length) {
+    const epList = h('div.episodes');
+    const seasonBar = h('div.seasons');
+    const loadSeason = async n => {
+      [...seasonBar.children].forEach(b => b.classList.toggle('on', Number(b.dataset.n) === n));
+      epList.replaceChildren(...Array.from({ length: 4 }, () => h('div.ep', {}, h('div.ep-still.skeleton'), h('div'))));
+      try {
+        const s = await union.title.season(id, n);
+        epList.replaceChildren(...s.episodes.map(e => h('div.ep', { onclick: ev => { if (ev.target.closest('.ep-still')) return; ev.currentTarget.classList.toggle('expanded'); } },
+          h('div.ep-still', { onclick: () => C.playTitle(item, { season: n, episode: e.number }), title: `Play S${n} E${e.number}` },
+            e.still ? h('img', { src: img(e.still, 'w300'), alt: '', loading: 'lazy' }) : null, h('div.ep-play', {}, h('span', {}, '▶'))),
+          h('div', {},
+            h('div.ep-num', {}, `Episode ${e.number}`),
+            h('div.ep-name', {}, e.name),
+            h('div.ep-desc', {}, e.overview || 'No description yet.'),
+            h('div.ep-foot', {}, [fmtDate(e.airDate), runtime(e.runtime), e.rating ? `★ ${e.rating.toFixed(1)}` : ''].filter(Boolean).join(' · '))))));
+        if (!s.episodes.length) epList.replaceChildren(h('div.row-empty', {}, 'No episodes listed.'));
+      } catch (err) { epList.replaceChildren(h('div.row-empty', {}, `Couldn't load episodes: ${err.message}`)); }
+    };
+    d.seasons.forEach(s => seasonBar.append(h('button.chip', { 'data-n': s.number, onclick: () => loadSeason(s.number) }, s.name || `Season ${s.number}`)));
+    main.append(h('h2.section-title', {}, 'Episodes'), seasonBar, epList);
+    loadSeason(d.seasons[0].number);
+  }
+
+  // ---------- side column ----------
+  const side = h('div', {},
+    h('div.side-card', {}, h('h4', {}, 'About'),
+      h('div.kv', {},
+        h('span', {}, 'Type'), h('span', {}, type === 'tv' ? 'TV Show' : 'Movie'),
+        h('span', {}, 'Released'), h('span', {}, d.year || '—'),
+        h('span', {}, 'Genres'), h('span', {}, d.genres.map(g => g.name).join(', ') || '—'),
+        h('span', {}, 'Your region'), h('span', {}, `${flag(region)} ${countryName(region)}`),
+        h('span', {}, 'Streams in'), h('span', {}, `${avail.countryCount} countries`))),
+    d.cast.length ? h('div.side-card', {}, h('h4', {}, 'Cast'),
+      h('div.cast', {}, d.cast.map(c => h('div.cast-item', {}, c.photo ? h('img', { src: img(c.photo, 'w185'), alt: '', loading: 'lazy' }) : h('div.ph'), c.name, h('small', {}, c.character))))) : null);
+
+  root.replaceChildren(h('div.page', {},
+    h('button.icon-btn.back', { onclick: () => history.back() }, '‹ Back'),
+    header, h('div.detail-body', {}, main, side)));
+  window.scrollTo(0, 0);
+};
