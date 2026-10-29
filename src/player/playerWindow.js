@@ -1,5 +1,5 @@
 // Player window: loads the service's OFFICIAL page in a persistent session (logins are kept),
-// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to The Union.
+// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to Union.
 // Playback uses castLabs' Widevine CDM only — we never touch or extract DRM.
 const { BrowserWindow } = require('electron');
 const { byKey } = require('../services/providers');
@@ -51,7 +51,7 @@ function open(opts) {
   if (!player || player.isDestroyed()) {
     player = new BrowserWindow({
       width: 1280, height: 800, backgroundColor: '#000000', show: false,
-      title: provider ? `${provider.name} · The Union` : 'The Union',
+      title: provider ? `${provider.name} · Union` : 'Union',
       titleBarStyle: 'hidden',
       webPreferences: {
         partition: 'persist:streaming', // shared, persistent cookies = log in once

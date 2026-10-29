@@ -3,13 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://image.tmdb.org https://www.themoviedb.org data:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'none'">
-  <title>The Union</title>
+  <title>Union</title>
   <link rel="stylesheet" href="styles/tokens.css">
   <link rel="stylesheet" href="styles/app.css">
 </head>
 <body>
   <nav class="nav">
-    <div class="brand"><div class="brand-mark"></div>The Union</div>
+    <div class="brand"><div class="brand-mark"></div>Union</div>
     <div class="tabs" id="tabs">
       <button class="tab" data-route="#/home">Home</button>
       <button class="tab" data-route="#/browse/movie">Movies</button>
@@ -21,11 +21,19 @@
     <div class="nav-spacer"></div>
     <span class="demo-chip hidden" id="demoChip">DEMO TIME</span>
     <div class="search"><input id="searchInput" type="search" placeholder="Shows, movies…" spellcheck="false"></div>
-    <button class="icon-btn" id="filterBtn" title="Filters">☰ Filters<span class="count hidden" id="filterCount">0</span></button>
+    <button class="icon-btn icon-sm" id="filterBtn" title="Filters" aria-label="Filters">☰<span class="count hidden" id="filterCount">0</span></button>
+    <div class="vpn-ctl" id="vpnCtl">
+      <button class="vpn-toggle" id="vpnToggle" role="switch" aria-checked="false" title="NordVPN on/off (only the player goes through it)">
+        <span class="vpn-word">VPN</span><span class="vpn-switch"><span></span></span>
+      </button>
+      <button class="vpn-gear" id="vpnGear" title="VPN mode, region and server" aria-label="VPN menu" aria-expanded="false"><span class="chev"></span></button>
+    </div>
     <button class="icon-btn region-pill" id="regionPill" title="Where the app thinks you are">…</button>
     <button class="icon-btn" id="themeBtn" title="Light / Dark / System">◐</button>
-    <button class="icon-btn" data-route="#/settings" title="Settings">⚙︎</button>
+    <button class="icon-btn" id="settingsBtn" title="Settings (press again to go back)">⚙︎</button>
   </nav>
+  <div class="vpn-pop hidden" id="vpnPop" role="dialog" aria-label="VPN"></div>
+  <div class="connect-veil hidden" id="connectVeil"></div>
 
   <main id="view"></main>
 
@@ -36,6 +44,7 @@
   <script src="js/util.js"></script>
   <script src="js/components.js"></script>
   <script src="js/filters.js"></script>
+  <script src="js/vpn.js"></script>
   <script src="js/views/home.js"></script>
   <script src="js/views/browse.js"></script>
   <script src="js/views/search.js"></script>

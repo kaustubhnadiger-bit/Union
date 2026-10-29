@@ -1,6 +1,6 @@
-# Credits: what The Union is built on
+# Credits: what Union is built on
 
-The Union is a reverse-engineering project. We studied how these open-source projects work, then rebuilt and combined their ideas, going "beyond the original" with one unified interface, region and VPN awareness, and Play with no clicks on the streaming site.
+Union is a reverse-engineering project. We studied how these open-source projects work, then rebuilt and combined their ideas, going "beyond the original" with one unified interface, region and VPN awareness, and Play with no clicks on the streaming site.
 
 Licenses were checked on 29 Oct 2026 using the GitHub API (`gh api repos/<owner>/<repo>`).
 

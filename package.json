@@ -1,6 +1,6 @@
 {
   "name": "the-union",
-  "productName": "The Union",
+  "productName": "Union",
   "version": "0.1.0",
   "description": "One Apple-TV-style app for all your streaming services: search, where-to-watch by country, VPN awareness, zero-click Play, and Live sports.",
   "main": "main.js",
@@ -15,7 +15,7 @@
   },
   "build": {
     "appId": "com.theunion.app",
-    "productName": "The Union",
+    "productName": "Union",
     "electronDist": "node_modules/electron/dist",
     "npmRebuild": false,
     "asar": true,

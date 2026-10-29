@@ -1,4 +1,4 @@
-# The Union: Universal Streaming Platform
+# Union: Universal Streaming Platform
 
 A Mac app that puts all your streaming services in one interface inspired by the Apple TV app. Search any show, see which of your services (and which countries) have it, see whether you'd need a VPN, browse seasons and episodes, and press **Play**: it opens on the real service and starts by itself. Press **Esc** and you're back in the app.
 
@@ -43,7 +43,7 @@ In development mode, **Netflix and Prime Video won't play**, because they requir
    ```bash
    npm run evs:verify
    ```
-4. Open `dist/mac-arm64/The Union.app`. The first time, macOS may block it: right-click → **Open**, or System Settings → Privacy & Security → **Open Anyway**.
+4. Open `dist/mac-arm64/Union.app`. The first time, macOS may block it: right-click → **Open**, or System Settings → Privacy & Security → **Open Anyway**.
 
 ## How it works
 ```

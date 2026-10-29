@@ -44,6 +44,24 @@ window.App = (() => {
     } catch { /* offline */ }
   }
 
+  // ⚙︎ opens Settings; pressing it again goes back to the page you were on.
+  let lastPage = '#/home';
+  let pendingSection = null;
+  function openSettings(section) {
+    pendingSection = section || null;
+    if (location.hash.startsWith('#/settings')) { if (section) scrollToSection(); return; }
+    location.hash = '#/settings';
+  }
+  function scrollToSection() {
+    if (!pendingSection) return;
+    const el = document.getElementById(`set-${pendingSection}`);
+    if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); pendingSection = null; }
+  }
+  document.getElementById('settingsBtn').addEventListener('click', () => {
+    if (location.hash.startsWith('#/settings')) location.hash = lastPage;
+    else openSettings();
+  });
+
   function markTab(hash) {
     document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', hash.startsWith(t.dataset.route)));
   }
@@ -53,6 +71,8 @@ window.App = (() => {
     const hash = location.hash || '#/home';
     const [, name, a, b] = hash.split('?')[0].split('/');
     markTab(hash);
+    document.getElementById('settingsBtn').classList.toggle('active', name === 'settings');
+    if (name !== 'settings') lastPage = hash;
     window.scrollTo(0, 0);
     try {
       if (name === 'home') await Views.home(view);
@@ -62,7 +82,7 @@ window.App = (() => {
         await Views.search(view, q);
       } else if (name === 'title') await Views.details(view, a, Number(b));
       else if (name === 'live') await Views.live(view);
-      else if (name === 'settings') await Views.settings(view);
+      else if (name === 'settings') { await Views.settings(view); setTimeout(scrollToSection, 50); }
       else location.hash = '#/home';
     } catch (e) {
       view.replaceChildren(h('div.state', {}, h('h3', {}, 'Something went wrong'), e.message));
@@ -92,14 +112,14 @@ window.App = (() => {
   union.play.onEvent(evt => {
     const name = C.provider(evt.service)?.name || evt.service;
     switch (evt.type) {
-      case 'login': toast(`Log in to ${name} once in the player window. The Union will remember it.`, { ms: 7000 }); break;
+      case 'login': toast(`Log in to ${name} once in the player window. Union will remember it.`, { ms: 7000 }); break;
       case 'logged-in': toast(`Signed in to ${name} ✓`); break;
       case 'finished-title': toast(`You finished ${evt.title}. Removed from Continue Watching.`, { ms: 5000 }); break;
       case 'profile-needed': toast(evt.wanted
         ? `No ${name} profile called “${evt.wanted}”. Pick yours on screen, then fix it in Settings → Your services.`
         : `Pick your ${name} profile on screen. Set it in Settings → Your services and it'll be picked automatically next time.`, { ms: 8000 }); break;
       case 'playing': toast(`Playing on ${name}. Esc or ✕ brings you back.`, { ms: 3000 }); break;
-      case 'timeout': toast(`${name} didn't start by itself. Press Play on the page; you're still in The Union.`, { ms: 7000 }); break;
+      case 'timeout': toast(`${name} didn't start by itself. Press Play on the page; you're still in Union.`, { ms: 7000 }); break;
       case 'error': {
         const msgs = {
           vpn: `${name} blocked playback because it detected a VPN/proxy. Turn the VPN off or try another service.`,
@@ -135,5 +155,5 @@ window.App = (() => {
   }
   boot();
 
-  return { applyTheme, refreshChrome, route };
+  return { applyTheme, refreshChrome, route, openSettings };
 })();

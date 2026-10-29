@@ -1,6 +1,6 @@
-# Why Apple TV won't play inside The Union (investigation, 29 Oct 2026)
+# Why Apple TV won't play inside Union (investigation, 29 Oct 2026)
 
-**Short answer:** Apple's key server refuses to give our app the decryption keys (`status: -1002`), even though our app is a correctly castLabs-signed Widevine client. Netflix accepts the same client. The decision is made on Apple's server, so The Union opens Apple TV titles in Apple's own TV app instead. Bypassing Apple's check would be DRM circumvention, which this project does not do.
+**Short answer:** Apple's key server refuses to give our app the decryption keys (`status: -1002`), even though our app is a correctly castLabs-signed Widevine client. Netflix accepts the same client. The decision is made on Apple's server, so Union opens Apple TV titles in Apple's own TV app instead. Bypassing Apple's check would be DRM circumvention, which this project does not do.
 
 ## What we observed, step by step
 
@@ -22,7 +22,7 @@
 - **Apple's server returns `-1002` instead of a key.** Netflix accepts castLabs-signed clients; Apple evidently only licenses mainstream browsers (Chrome, Edge, Safari).
 - Making the app pretend to be Chrome to Apple's DRM would be **evading a DRM check**, which is out of bounds for this project.
 
-## What The Union does instead
+## What Union does instead
 Apple TV titles open in **Apple's TV app** using its `videos://` URL scheme (found in `/System/Applications/TV.app/Contents/Info.plist`), with `action=play` so the episode starts by itself. The exact episode link comes from JustWatch. Settings → *Play Apple TV titles in Apple's TV app* switches the in-app attempt back on.
 
 ## Tools used (all reproducible)

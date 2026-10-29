@@ -15,9 +15,13 @@ const DEFAULTS = {
   playOrderMode: 'recommended',
   playOrder: ['netflix', 'prime', 'hotstar', 'appletv', 'fancode'],
   theme: 'system', // 'light' | 'dark' | 'system'
-  vpnMode: 'manual', // 'off' | 'manual' | 'proxy'
-  proxies: [], // [{ country: 'US', url: 'http://host:port', username, password }]
-  activeProxy: null, // country code of the proxy that is switched on
+  // VPN (NordVPN, in-app). 'manual' = you flip the switch; 'auto' = Play turns it on (right
+  // country), and it turns off when you cancel or leave the show.
+  vpnMode: 'manual',
+  vpnCountry: 'US', // NordVPN country used by the switch: 'US' | 'NL' | 'SE'
+  vpnServer: null, // NordVPN host, null = auto for that country
+  vpnOn: false, // always false at startup
+  nord: { username: '', passwordEnc: '' }, // service credentials; password encrypted by the macOS Keychain
   autoSkip: true,
   signedIn: {}, // serviceKey -> true/false, as last seen by the player
   // Apple's key server refuses licenses to our (castLabs-signed) client: fpsRequest returns
@@ -80,7 +84,8 @@ function publicView() {
     tmdbToken: undefined,
     hasToken: Boolean(s.tmdbToken),
     tokenPreview: s.tmdbToken ? `${s.tmdbToken.slice(0, 6)}…${s.tmdbToken.slice(-4)}` : '',
-    proxies: s.proxies.map(p => ({ ...p, password: undefined, hasPassword: Boolean(p.password) })),
+    proxies: undefined, activeProxy: undefined, // old custom-proxy settings (replaced by NordVPN)
+    nord: { username: s.nord?.username || '', hasPassword: Boolean(s.nord?.passwordEnc) }, // never the password
   };
 }
 

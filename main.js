@@ -1,4 +1,4 @@
-// The Union — Electron main process.
+// Union — Electron main process.
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
 const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme } = require('electron');
@@ -18,14 +18,17 @@ const history = require('./src/services/history');
 const upcoming = require('./src/services/upcoming');
 const progress = require('./src/services/progress');
 
-app.setName('The Union');
+app.setName('Union');
+// The app used to be called "The Union". Keep its data folder (logins, settings, Continue
+// Watching) where it was, so the rename doesn't sign you out of everything.
+app.setPath('userData', path.join(app.getPath('appData'), 'The Union'));
 let mainWindow = null;
 let engine = { ready: false, status: {}, error: null };
 
 // Ferdium-style user-agent cleanup: drop "Electron/x" and our app token so services see plain Chrome.
 // Compatibility only (some sites refuse unknown browsers); this is not DRM circumvention.
 function cleanUserAgent(ua) {
-  return ua.replace(/\s?Electron\/[\d.]+\S*/g, '').replace(/\s?(the-union|The ?Union)\/[\d.]+\S*/gi, '').replace(/\s{2,}/g, ' ').trim();
+  return ua.replace(/\s?Electron\/[\d.]+\S*/g, '').replace(/\s?(the-union|(The ?)?Union)\/[\d.]+\S*/gi, '').replace(/\s{2,}/g, ' ').trim();
 }
 
 function createMainWindow() {
@@ -72,10 +75,17 @@ player.setEventHandler(evt => {
     }).catch(err => console.error('[progress]', err));
   }
   send('player:event', evt);
-  // A playback error closes the player, so you land back in The Union with the explanation.
+  // A playback error closes the player, so you land back in Union with the explanation.
   if (evt.type === 'error' && evt.kind !== 'network') setTimeout(() => player.close(), 1200);
-  if (evt.type === 'closed' && mainWindow) { mainWindow.show(); mainWindow.focus(); }
+  // "Cancel" under the loading spinner: stop and go back.
+  if (evt.type === 'cancel') player.close();
+  if (evt.type === 'closed') {
+    vpn.endAutoSession().catch(() => {}); // Automatic mode turned the VPN on for this show → off again
+    if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+  }
 });
+
+vpn.setChangeHandler(st => { send('vpn:changed', st); send('region:changed', st.detected); });
 
 // ---------- IPC: everything the UI can ask for ----------
 const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...args) => {
@@ -87,14 +97,10 @@ handle('settings:set', async patch => {
   const clean = { ...patch };
   delete clean.hasToken; delete clean.tokenPreview;
   if (clean.tmdbToken === '' || clean.tmdbToken === undefined) delete clean.tmdbToken;
-  if (clean.proxies) { // keep existing passwords unless a new one was typed
-    const old = settings.get().proxies;
-    clean.proxies = clean.proxies.map(p => ({ ...p, password: p.password || old.find(o => o.country === p.country)?.password || '' }));
-  }
+  delete clean.nord; delete clean.vpnOn; // credentials and the switch have their own calls below
   if (clean.demoMode) clean.demoMode = { ...clean.demoMode, setAt: Date.now() };
   settings.update(clean);
   if (clean.theme) nativeTheme.themeSource = clean.theme;
-  if (clean.vpnMode || clean.proxies) await vpn.applyFromSettings();
   return settings.publicView();
 });
 handle('tmdb:test', () => tmdb.testConnection());
@@ -117,15 +123,43 @@ handle('title:availability', (type, id) => region.forTitle(type, id));
 
 handle('region:detect', force => region.detectCountry(force));
 handle('vpn:status', force => vpn.status(force));
-handle('vpn:on', country => vpn.turnOn(country));
+handle('vpn:on', (country, host) => vpn.turnOn(country, { host }));
 handle('vpn:off', () => vpn.turnOff());
 handle('vpn:openApp', () => vpn.openVpnApp());
+handle('vpn:saveLogin', (username, password) => { vpn.saveCredentials(username, password); return vpn.status(); });
+handle('vpn:clearLogin', async () => { await vpn.turnOff(); vpn.clearCredentials(); return vpn.status(); });
+handle('vpn:testLogin', country => vpn.testLogin(country));
 
 handle('live:list', () => live.list());
 handle('live:demoTime', () => live.suggestedDemoTime());
 
+// Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
+// have it, in your Play order), connect, then play. "Cancel" while connecting turns it off again.
+let pendingPlay = 0;
+handle('play:cancel', async () => { pendingPlay++; await vpn.endAutoSession(); player.close(); return true; });
 handle('play:title', async req => {
-  const r = await play.resolve(req);
+  const ticket = ++pendingPlay;
+  let r = await play.resolve(req);
+  if (!r.ok && r.reason === 'vpn' && settings.get().vpnMode === 'auto') {
+    const st = await vpn.status();
+    const pick = st.hasCredentials && vpn.bestCountry(r.abroad || {}, play.playOrder());
+    if (pick) {
+      send('vpn:connecting', { country: pick.country, title: req.title });
+      try { await vpn.turnOn(pick.country, { auto: true }); }
+      catch (err) { send('vpn:connecting', null); return { ok: false, reason: 'vpn-failed', error: err.message, country: pick.country }; }
+      send('vpn:connecting', null);
+      if (ticket !== pendingPlay) { await vpn.endAutoSession(); return { ok: false, reason: 'cancelled' }; }
+      r = await play.resolve({ ...req, service: req.service || pick.service, region: pick.country });
+      if (r.ok) r.vpnAuto = { country: pick.country };
+      else await vpn.endAutoSession();
+    } else if (st.hasCredentials) {
+      r.noNordCountry = true; // available abroad, but not in a country NordVPN's in-app servers cover
+    }
+  }
+  if (r.ok && r.player) { // the loading screen says which VPN country it's going through
+    const v = await vpn.status();
+    Object.assign(r.player, { vpnCountry: v.on ? v.country : null, vpnAuto: Boolean(r.vpnAuto) });
+  }
   if (r.ok && r.external) await shell.openExternal(r.url); // e.g. Apple's TV app
   else if (r.ok) player.open(r.player);
   if (r.ok) {

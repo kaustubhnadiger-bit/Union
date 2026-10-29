@@ -144,13 +144,15 @@ window.C = (() => {
         toast(`${skipped.length ? `Not signed in to ${skipped.join(', ')}, so using ` : 'Opening on '}${p?.name || r.player.service}${r.source === 'search' ? ' (via search)' : ''}. Press Esc to come back.`, { ms: 5000 });
         return;
       }
+      if (r.reason === 'cancelled') return;
+      if (r.reason === 'vpn-failed') { toast(`Couldn't connect NordVPN (${countryName(r.country)}): ${r.error}`, { error: true, ms: 7000 }); return; }
       if (r.reason === 'vpn') return vpnPrompt(item, r, { season, episode });
       if (r.reason === 'signin') {
         const names = r.services.map(k => provider(k)?.name || k);
         const alt = (r.alternatives || [])[0];
         return modal({
           title: `Sign in to ${names.join(' or ')} first`,
-          body: `You're not signed in to ${names.join(' or ')} inside The Union, so Play would just land on a login page. Log in once and it's remembered.`,
+          body: `You're not signed in to ${names.join(' or ')} inside Union, so Play would just land on a login page. Log in once and it's remembered.`,
           actions: [
             { label: 'Cancel' },
             alt ? { label: `Play on ${provider(alt)?.name} instead`, onClick: () => playTitle(item, { season, episode, service: alt }) } : null,
@@ -167,21 +169,31 @@ window.C = (() => {
     } catch (e) { toast(`Couldn't start playback: ${e.message}`, { error: true }); }
   }
 
+  // NordVPN's in-app servers (see src/services/vpn.js).
+  const NORD_COUNTRIES = ['US', 'NL', 'SE'];
+
   function vpnPrompt(item, r, ep) {
-    const s = state.settings;
-    const proxyCountries = (s?.proxies || []).map(p => p.country);
-    const best = r.vpnCountries.find(c => proxyCountries.includes(c)) || r.vpnCountries[0];
+    const vpnState = window.V?.status() || {};
+    const nordBest = (r.vpnCountries || []).find(c => NORD_COUNTRIES.includes(c));
+    const best = nordBest || r.vpnCountries[0];
     const where = Object.entries(r.abroad || {}).map(([k, cs]) => `${provider(k)?.name || k}: ${cs.slice(0, 6).map(c => `${flag(c)} ${c}`).join('  ')}`);
     const body = h('div', {},
       h('p', {}, `${item.title} isn't on your services in ${countryName(r.region)}. It's available abroad on:`),
       h('div.flags', {}, where.map(w => h('span.flag', {}, w))),
-      h('p', { style: { marginTop: '14px', fontSize: '12.5px' } }, 'Heads-up: services can block VPNs, and some subscriptions only work in their home country. The Union only switches on your own VPN; it never hides it.'));
+      !nordBest ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'None of these countries has a NordVPN in-app server (those are US, Netherlands, Sweden). Connect the NordVPN app to one of them instead.') : null,
+      h('p', { style: { marginTop: '14px', fontSize: '12.5px' } }, 'Heads-up: services can block VPNs, and some subscriptions only work in their home country. Union only switches on your own VPN; it never hides it.'));
     const actions = [{ label: 'Cancel' }];
-    if (proxyCountries.includes(best)) {
-      actions.push({ label: `Switch to ${flag(best)} ${best} & Play`, primary: true, onClick: async () => {
-        try { const st = await union.vpn.on(best); U.set({ region: st.detected }); toast(`VPN on: you appear to be in ${countryName(st.detected.country || best)}`); await playTitle(item, ep); }
-        catch (e) { toast(e.message, { error: true }); }
+    if (nordBest && vpnState.hasCredentials) {
+      actions.push({ label: 'Always do this automatically', onClick: async () => {
+        await union.settings.set({ vpnMode: 'auto' }); await V.refresh(); toast('Automatic VPN on: Play will handle the region from now on');
+        await playTitle(item, ep);
       } });
+      actions.push({ label: `Switch to ${flag(best)} ${best} & Play`, primary: true, onClick: async () => {
+        await V.setOn(true, best);
+        if (V.status()?.on) await playTitle(item, ep);
+      } });
+    } else if (nordBest) {
+      actions.push({ label: 'Add NordVPN login', primary: true, onClick: () => App.openSettings('region') });
     } else {
       actions.push({ label: 'Open NordVPN', onClick: () => union.vpn.openApp() });
       actions.push({ label: 'I’ve connected — check again', primary: true, onClick: async () => {

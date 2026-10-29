@@ -39,8 +39,49 @@ img { display: block; }
 .search::before { content: "⌕"; position: absolute; left: 11px; top: 6px; font-size: 17px; color: var(--text-2); }
 .icon-btn { position: relative; height: 34px; min-width: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; transition: background .2s; }
 .icon-btn:hover { background: var(--chip-hover); }
+.icon-btn.active { background: var(--chip-on); color: var(--chip-on-text); border-color: transparent; }
 .icon-btn .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--vpn); color: #000; font-size: 11px; font-weight: 700; line-height: 18px; }
 .region-pill { font-size: 13px; font-weight: 500; white-space: nowrap; }
+.icon-sm { min-width: 30px; height: 30px; padding: 0 8px; font-size: 13px; }
+
+/* VPN switch in the nav: the word VPN glows red when on, plain when off */
+.vpn-ctl { display: flex; align-items: center; gap: 2px; height: 34px; padding: 0 4px 0 2px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); }
+.vpn-toggle { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; }
+.vpn-toggle:hover { background: var(--chip-hover); }
+.vpn-word { font-size: 12.5px; font-weight: 800; letter-spacing: 1.2px; color: var(--text-2); transition: color .25s, text-shadow .25s; }
+.vpn-switch { position: relative; width: 30px; height: 18px; border-radius: 9px; background: var(--surface-3); transition: background .25s; }
+.vpn-switch span { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); transition: transform .25s var(--ease); }
+.vpn-ctl.on .vpn-word { color: #ff453a; text-shadow: 0 0 6px rgba(255, 69, 58, .9), 0 0 14px rgba(255, 69, 58, .6); }
+.vpn-ctl.on .vpn-switch { background: #ff453a; }
+.vpn-ctl.on .vpn-switch span { transform: translateX(12px); }
+.vpn-ctl.busy .vpn-switch span { animation: pulse 1s infinite; }
+.vpn-gear { width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; font-size: 13px; color: var(--text-2); }
+.vpn-gear:hover { background: var(--chip-hover); color: var(--text); }
+.vpn-gear .chev { display: inline-block; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  transform: translateY(-2px) rotate(45deg); transition: transform .2s var(--ease); }
+.vpn-gear[aria-expanded="true"] .chev { transform: translateY(2px) rotate(-135deg); }
+.vpn-gear[aria-expanded="true"] { background: var(--chip-hover); color: var(--text); }
+.vpn-pop { position: fixed; top: calc(var(--nav-h) + 6px); z-index: 95; width: 330px; padding: 16px; border-radius: 16px;
+  background: var(--glass-strong); backdrop-filter: saturate(180%) blur(30px); -webkit-backdrop-filter: saturate(180%) blur(30px);
+  border: 1px solid var(--line); box-shadow: var(--shadow); animation: fadeIn .2s var(--ease); }
+.vpn-pop h4 { margin: 0 0 4px; font-size: 15px; }
+.vpn-pop .pop-help { color: var(--text-2); font-size: 12.5px; line-height: 1.4; margin: 0 0 12px; }
+.vpn-pop .pop-label { font-size: 11.5px; font-weight: 700; letter-spacing: .8px; text-transform: uppercase; color: var(--text-2); margin: 14px 0 8px; }
+.server-list { display: flex; flex-direction: column; gap: 4px; max-height: 250px; overflow-y: auto; }
+.server { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; border: 0; background: transparent; text-align: left; font-size: 13.5px; }
+.server:hover { background: var(--chip-hover); }
+.server.on { background: var(--chip-on); color: var(--chip-on-text); }
+.server small { margin-left: auto; color: inherit; opacity: .6; font-size: 11.5px; }
+.pop-foot { display: flex; justify-content: space-between; gap: 8px; margin-top: 14px; }
+
+/* "Connecting through NordVPN…" (Automatic mode), with Cancel */
+.connect-veil { position: fixed; inset: 0; z-index: 130; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: rgba(0, 0, 0, .82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); color: #f5f5f7; animation: fadeIn .2s; }
+.connect-veil .spinner { border-color: rgba(255,255,255,.2); border-top-color: #fff; margin: 0; }
+.connect-veil .cv-title { font-size: 18px; font-weight: 600; }
+.connect-veil .cv-sub { color: #a1a1a6; font-size: 13.5px; }
+.btn-cancel { height: 40px; padding: 0 28px; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 600; font-size: 15px; margin-top: 6px; }
+.btn-cancel:hover { transform: scale(1.04); }
 .region-pill.away { border-color: var(--vpn); color: var(--vpn); }
 .demo-chip { background: var(--warn); color: #000; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 800; letter-spacing: .6px; }
 
@@ -222,7 +263,7 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .sheet h5 { margin: 22px 0 10px; font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: var(--text-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 7px; }
 .seg { display: flex; background: var(--chip); padding: 3px; border-radius: 10px; }
-.seg button { flex: 1; border: 0; background: transparent; padding: 7px 6px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); }
+.seg button { flex: 1; border: 0; background: transparent; padding: 7px 10px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
 .seg button.on { background: var(--surface-2); color: var(--text); box-shadow: 0 1px 4px rgba(0,0,0,.2); }
 .toggle-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; }
 .switch { position: relative; width: 46px; height: 28px; flex: 0 0 auto; }
@@ -305,6 +346,9 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .no-profile { width: 130px; text-align: center; color: var(--text-3); font-size: 12.5px; }
 .set-control .status-line { margin: 0; }
 .proxy-list { display: flex; flex-direction: column; gap: 6px; }
+.set-section .set-card + .set-card { margin-top: 12px; }
+.nord-form { display: grid; grid-template-columns: 1fr 1fr auto auto; gap: 8px; }
+.nord-form .input { min-width: 0; }
 .credit-list { display: flex; flex-direction: column; }
 .credit { display: grid; grid-template-columns: 330px 1fr; gap: 14px; padding: 9px 0; border-top: 1px solid var(--line); font-size: 13px; }
 .credit:first-child { border-top: 0; }

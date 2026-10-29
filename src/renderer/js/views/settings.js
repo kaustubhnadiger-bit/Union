@@ -121,7 +121,7 @@ Views.settings = async function settingsView(root) {
       useMode('custom', false).then(() => toast(`${C.provider(k)?.name} moved to #${to + 1}. Play uses your order`, { ms: 2200 }));
     });
     orderBox.replaceChildren(
-      tile('recommended', '★ Recommended', 'Plays inside The Union first; Apple TV last since it opens Apple’s app.', recList),
+      tile('recommended', '★ Recommended', 'Plays inside Union first; Apple TV last since it opens Apple’s app.', recList),
       tile('custom', 'My order', 'Drag the rows. The top one plays first.', customList));
   }
   renderOrder();
@@ -136,31 +136,39 @@ Views.settings = async function settingsView(root) {
 
   // ---------- Region & VPN ----------
   const whereLine = h('span.status-line', {}, h('span.status-dot'), 'Checking…');
+  let vst = await union.vpn.status().catch(() => null);
   const renderWhere = async force => {
-    const st = await union.vpn.status(force);
-    U.set({ region: st.detected });
-    const c = st.detected.country;
+    vst = await union.vpn.status(force);
+    U.set({ region: vst.detected });
+    const c = vst.detected.country;
     whereLine.replaceChildren(h(`span.status-dot.${c ? 'ok' : 'bad'}`),
-      c ? `${flag(c)} ${countryName(c)}${st.detected.city ? ` · ${st.detected.city}` : ''}${st.activeProxy ? ` · via in-app VPN (${st.activeProxy})` : st.away ? ' · away from home' : ''}` : 'Couldn’t detect');
+      c ? `${flag(c)} ${countryName(c)}${vst.detected.city ? ` · ${vst.detected.city}` : ''}${vst.on ? ` · via NordVPN (${vst.server?.label})` : vst.away ? ' · away from home' : ''}` : 'Couldn’t detect');
   };
   renderWhere(false);
-  const proxyRows = h('div.proxy-list');
-  const proxies = s.proxies.map(p => ({ ...p }));
-  const renderProxies = () => proxyRows.replaceChildren(
-    ...proxies.map((p, i) => h('div.proxy-row', {},
-      h('select.input', { onchange: e => (p.country = e.target.value) }, COUNTRIES.map(c => h('option', { value: c, selected: c === p.country }, c))),
-      h('input.input', { value: p.url || '', placeholder: 'http://host:port', oninput: e => (p.url = e.target.value) }),
-      h('input.input', { value: p.username || '', placeholder: 'Username', oninput: e => (p.username = e.target.value) }),
-      h('input.input', { type: 'password', placeholder: p.hasPassword ? '••••' : 'Password', oninput: e => (p.password = e.target.value) }),
-      h('button.icon-btn', { title: 'Remove', onclick: () => { proxies.splice(i, 1); renderProxies(); } }, '✕'))),
-    h('div.actions', {},
-      h('button.btn.btn-glass.btn-sm', { onclick: () => { proxies.push({ country: 'US', url: '' }); renderProxies(); } }, '+ Add proxy'),
-      proxies.length ? h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ proxies: proxies.filter(p => p.url) }); toast('Proxies saved'); } }, 'Save') : null,
-      ...proxies.filter(p => p.url && p.hasPassword !== undefined).map(p => h('button.btn.btn-glass.btn-sm', {
-        onclick: async () => { try { await union.vpn.on(p.country); renderWhere(true); } catch (e) { toast(e.message, { error: true }); } },
-      }, `Turn on ${flag(p.country)} ${p.country}`)),
-      s.activeProxy ? h('button.btn.btn-glass.btn-sm', { onclick: async () => { await union.vpn.off(); renderWhere(true); toast('In-app VPN off'); } }, 'Turn off') : null));
-  renderProxies();
+
+  // NordVPN service credentials: typed here by you, password encrypted with the macOS Keychain.
+  const nordUser = h('input.input', { value: s.nord?.username || '', placeholder: 'Service username', autocomplete: 'off', spellcheck: 'false' });
+  const nordPass = h('input.input', { type: 'password', placeholder: s.nord?.hasPassword ? 'Saved (encrypted). Type to replace' : 'Service password', autocomplete: 'new-password' });
+  const nordLine = h('span.status-line', {}, h(`span.status-dot${s.nord?.hasPassword ? '.ok' : ''}`), s.nord?.hasPassword ? 'Login saved' : 'Not set up');
+  const saveNord = async () => {
+    try {
+      if (!nordUser.value.trim()) throw new Error('Enter the service username');
+      if (!nordPass.value && !s.nord?.hasPassword) throw new Error('Enter the service password');
+      await union.vpn.saveLogin(nordUser.value.trim(), nordPass.value);
+      nordPass.value = ''; nordPass.placeholder = 'Saved (encrypted). Type to replace';
+      nordLine.replaceChildren(h('span.status-dot'), 'Checking with NordVPN…');
+      await union.vpn.testLogin(vst?.country || 'US');
+      nordLine.replaceChildren(h('span.status-dot.ok'), 'Login works ✓');
+      toast('NordVPN login saved and working');
+      V.refresh();
+    } catch (e) {
+      nordLine.replaceChildren(h('span.status-dot.bad'), e.message);
+    }
+  };
+  const serverSelect = h('select.input', {
+    onchange: async e => { const [country, host] = e.target.value.split('|'); await save({ vpnCountry: country, vpnServer: host }); V.refresh(); toast(`VPN server: ${e.target.selectedOptions[0].textContent}`, { ms: 2000 }); },
+  }, Object.entries(vst?.servers || {}).map(([c, list]) => h('optgroup', { label: `${flag(c)} ${countryName(c)}` },
+    list.map(sv => h('option', { value: `${c}|${sv.host}`, selected: sv.host === vst?.server?.host }, `${flag(c)} ${sv.label}`)))));
 
   // ---------- Live sports demo clock ----------
   const toLocalInput = iso => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -189,7 +197,7 @@ Views.settings = async function settingsView(root) {
     ['jolpica/jolpica-f1', 'Apache-2.0', 'Free Formula 1 schedule API (Ergast successor).', 'Powers Live Now, Up Next countdowns and demo time.'],
   ];
   const creditsRow = h('div.set-row.stacked', {},
-    h('div.set-label', {}, 'Built on these open-source projects', h('small', {}, 'What each one did → what The Union adds on top. Full licenses in CREDITS.md.')),
+    h('div.set-label', {}, 'Built on these open-source projects', h('small', {}, 'What each one did → what Union adds on top. Full licenses in CREDITS.md.')),
     h('div.credit-list', {}, CREDITS.map(([repo, license, theirs, ours]) => h('div.credit', {},
       h('a.credit-repo', { href: '#', title: `https://github.com/${repo}`, onclick: e => { e.preventDefault(); union.openExternal(`https://github.com/${repo}`); } }, repo, h('span.credit-lic', {}, license)),
       h('div.credit-text', {}, h('span', {}, theirs), h('span.credit-ours', {}, `→ ${ours}`))))));
@@ -213,11 +221,21 @@ Views.settings = async function settingsView(root) {
       row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
       row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
 
-    section('region', 'Region & VPN', 'Manual: connect the NordVPN app yourself and The Union notices the new country. In-app: only the player goes through a proxy you add.', card(
+    section('region', 'Region & VPN', 'Union uses NordVPN for the player only; the rest of your Mac is untouched. The VPN switch is in the top bar.', card(
       row('You appear to be in', null, whereLine, h('button.btn.btn-glass.btn-sm', { onclick: () => renderWhere(true) }, 'Check again')),
       row('Home country', 'Availability is judged against this when no VPN is on.', h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
-      row('VPN mode', null, seg([['manual', 'NordVPN app'], ['proxy', 'In-app proxy'], ['off', 'Off']], s.vpnMode, v => save({ vpnMode: v })), h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN')),
-      h('div.set-row.stacked', {}, h('div.set-label', {}, 'Proxies for in-app mode', h('small', {}, 'HTTP/HTTPS with username & password, or SOCKS5 without.')), proxyRows))),
+      row('VPN mode', s.vpnMode === 'auto' ? 'Automatic: Play picks the region, connects and plays; Cancel or leaving the show turns it off.' : 'Manual: you flip the VPN switch in the top bar.',
+        seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
+      row('Region & server', 'Used by the switch. Automatic mode picks the country per title.', serverSelect)),
+      card(
+        h('div.set-row.stacked', {},
+          h('div.set-label', {}, 'NordVPN login',
+            h('small', {}, 'Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this Mac; the password is encrypted by the macOS Keychain.')),
+          h('div.nord-form', {}, nordUser, nordPass,
+            h('button.btn.btn-primary.btn-sm', { onclick: saveNord }, 'Save & test'),
+            s.nord?.hasPassword ? h('button.btn.btn-glass.btn-sm', { onclick: () => U.modal({ title: 'Remove NordVPN login?', body: 'The VPN switch will stop working until you add it again.', actions: [{ label: 'Cancel' }, { label: 'Remove', primary: true, onClick: async () => { await union.vpn.clearLogin(); toast('NordVPN login removed'); V.refresh(); App.route(); } }] }) }, 'Remove') : null),
+          nordLine),
+        row('Other countries', 'NordVPN’s in-app servers are in the US, Netherlands and Sweden. For other countries, connect the NordVPN app and Union notices the new country.', h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')))),
 
     section('appearance', 'Appearance', null, card(
       row('Theme', null, (() => {
@@ -233,13 +251,13 @@ Views.settings = async function settingsView(root) {
         h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: true, time: new Date(demoTime.value).toISOString() } }); App.refreshChrome(); toast('Demo time on'); } }, 'Turn on'),
         h('button.btn.btn-glass.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: false, time: null } }); App.refreshChrome(); toast('Demo time off'); } }, 'Use real time')))),
 
-    section('data', 'Data & privacy', 'Everything is stored on this Mac only. The Union never stores your streaming passwords.', card(
+    section('data', 'Data & privacy', 'Everything is stored on this Mac only. Union never stores your streaming passwords.', card(
       row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,
         h('button.btn.btn-glass.btn-sm', { onclick: async () => { if (tokenInput.value.trim()) { await save({ tmdbToken: tokenInput.value.trim() }); tokenInput.value = ''; } testTmdb(); } }, 'Save & test'), tmdbLine),
-      row('Continue Watching history', 'Forget everything you’ve played in The Union.', h('button.btn.btn-glass.btn-sm', { onclick: () => confirm('Clear Continue Watching?', 'Your progress on the services themselves isn’t affected.', 'Clear', async () => { await union.history.clear(); toast('Watch history cleared'); }) }, 'Clear…')),
+      row('Continue Watching history', 'Forget everything you’ve played in Union.', h('button.btn.btn-glass.btn-sm', { onclick: () => confirm('Clear Continue Watching?', 'Your progress on the services themselves isn’t affected.', 'Clear', async () => { await union.history.clear(); toast('Watch history cleared'); }) }, 'Clear…')),
       row('Sign out of all services', 'Clears every login and cookie in the player.', h('button.btn.btn-danger.btn-sm', { onclick: () => confirm('Sign out of all services?', 'You’ll need to log in to each service again.', 'Sign out', async () => { await union.services.signOutAll(); toast('Signed out of all services'); }) }, 'Sign out…')))),
 
-    section('about', 'About The Union', 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.', card(
+    section('about', 'About Union', 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.', card(
       h('div.set-row.stacked', {},
         h('img.tmdb-logo', { src: 'assets/tmdb.svg', alt: 'TMDB', onerror: e => e.target.remove() }),
         h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),

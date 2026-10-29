@@ -66,10 +66,14 @@ module.exports = function unionRuntime(params, recipe) {
         #__union_veil.__gone{opacity:0;pointer-events:none}
         #__union_veil .__spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:__uspin 1s linear infinite}
         #__union_veil small{color:#a1a1a6;font-size:13px}
+        #__union_cancel{pointer-events:auto;margin-top:8px;height:40px;padding:0 28px;border:0;border-radius:999px;background:#fff;color:#000;
+          font:600 15px -apple-system,system-ui;cursor:pointer;transition:transform .15s}
+        #__union_cancel:hover{transform:scale(1.04)}
+        #__union_cancel:active{transform:scale(.97)}
         @keyframes __uspin{to{transform:rotate(360deg)}}`;
       document.documentElement.appendChild(style);
       const btn = document.createElement('button');
-      btn.id = '__union_close'; btn.textContent = '✕'; btn.title = 'Back to The Union (Esc)';
+      btn.id = '__union_close'; btn.textContent = '✕'; btn.title = 'Back to Union (Esc)';
       btn.addEventListener('click', e => { e.stopPropagation(); report('close'); }, true);
       document.body.appendChild(btn);
       let idle;
@@ -79,8 +83,11 @@ module.exports = function unionRuntime(params, recipe) {
     if (params.mode !== 'login' && !state.veilDone && !document.getElementById('__union_veil')) {
       const veil = document.createElement('div');
       veil.id = '__union_veil';
-      veil.innerHTML = `<div class="__spin"></div><div>Starting ${params.title ? params.title.replace(/</g, '&lt;') : 'playback'}${params.season ? ` · S${params.season} E${params.episode}` : ''}…</div><small>${params.serviceName || ''}</small>`;
+      const vpnLine = params.vpnCountry ? ` · via NordVPN (${params.vpnCountry})` : '';
+      veil.innerHTML = `<div class="__spin"></div><div>Starting ${params.title ? params.title.replace(/</g, '&lt;') : 'playback'}${params.season ? ` · S${params.season} E${params.episode}` : ''}…</div><small>${params.serviceName || ''}${vpnLine}</small><button id="__union_cancel">Cancel</button>`;
       document.body.appendChild(veil);
+      // Cancel: stop loading and go back to Union (Automatic VPN turns itself off too).
+      veil.querySelector('#__union_cancel').addEventListener('click', e => { e.stopPropagation(); report('cancel'); }, true);
     }
   }
   function lift(reason) {
