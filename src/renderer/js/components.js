@@ -169,18 +169,17 @@ window.C = (() => {
     } catch (e) { toast(`Couldn't start playback: ${e.message}`, { error: true }); }
   }
 
-  // NordVPN's in-app servers (see src/services/vpn.js).
-  const NORD_COUNTRIES = ['US', 'NL', 'SE'];
-
   function vpnPrompt(item, r, ep) {
     const vpnState = window.V?.status() || {};
-    const nordBest = (r.vpnCountries || []).find(c => NORD_COUNTRIES.includes(c));
+    // Countries NordVPN has servers in (from its live server list); unknown list → assume yes.
+    const nordCodes = (vpnState.countries || []).map(c => c.code);
+    const nordBest = (r.vpnCountries || []).find(c => !nordCodes.length || nordCodes.includes(c));
     const best = nordBest || r.vpnCountries[0];
     const where = Object.entries(r.abroad || {}).map(([k, cs]) => `${provider(k)?.name || k}: ${cs.slice(0, 6).map(c => `${flag(c)} ${c}`).join('  ')}`);
     const body = h('div', {},
       h('p', {}, `${item.title} isn't on your services in ${countryName(r.region)}. It's available abroad on:`),
       h('div.flags', {}, where.map(w => h('span.flag', {}, w))),
-      !nordBest ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'None of these countries has a NordVPN in-app server (those are US, Netherlands, Sweden). Connect the NordVPN app to one of them instead.') : null,
+      !nordBest ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'NordVPN has no servers in these countries. Connect another VPN app (e.g. Proton) to one of them instead; Union notices the new country.') : null,
       h('p', { style: { marginTop: '14px', fontSize: '12.5px' } }, 'Heads-up: services can block VPNs, and some subscriptions only work in their home country. Union only switches on your own VPN; it never hides it.'));
     const actions = [{ label: 'Cancel' }];
     if (nordBest && vpnState.hasCredentials) {

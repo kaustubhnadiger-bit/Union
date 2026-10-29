@@ -58,14 +58,15 @@ Views.details = async function details(root, type, id) {
         avail.perCountry?.[region]?.link ? h('button.btn.btn-glass', { onclick: () => union.openExternal(avail.perCountry[region].link) }, 'Open in Browser ↗') : null),
       launchPanel));
 
-  // Needs a VPN, but only in countries your VPN can't switch to → big red notice.
-  const vpnCountriesSupported = Object.keys(window.V?.status()?.servers || {}).length ? Object.keys(V.status().servers) : ['US', 'NL', 'SE'];
-  const unsupportedBar = avail.status === 'vpn' && !avail.vpnCountries.some(c => vpnCountriesSupported.includes(c))
+  // Needs a VPN, but only in countries your VPN has no servers in (e.g. China) → big red notice.
+  // Uses NordVPN's live country list; if that list isn't loaded, don't guess.
+  const vpnCountriesSupported = (window.V?.status()?.countries || []).map(c => c.code);
+  const unsupportedBar = avail.status === 'vpn' && vpnCountriesSupported.length && !avail.vpnCountries.some(c => vpnCountriesSupported.includes(c))
     ? h('div.vpn-unsupported', { role: 'alert' },
         h('div.vu-icon', {}, '!'),
         h('div', {},
           h('b', {}, 'Your VPN doesn’t support this region'),
-          h('p', {}, `${d.title} is only available on your services in countries NordVPN can’t switch Union to (it covers ${vpnCountriesSupported.map(countryName).join(', ')}). You can still watch it by connecting a VPN app (NordVPN, Proton…) to one of these countries; Union notices the new country:`),
+          h('p', {}, `${d.title} is only available on your services in countries NordVPN has no servers in. You can still watch it by connecting another VPN app (e.g. Proton) to one of these countries; Union notices the new country:`),
           h('div.flags', {}, avail.vpnCountries.slice(0, 10).map(c => h('span.flag', { title: countryName(c) }, flag(c), c)))))
     : null;
   if (unsupportedBar) header.querySelector('.detail-info').append(unsupportedBar);

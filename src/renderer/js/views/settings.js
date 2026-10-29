@@ -165,10 +165,13 @@ Views.settings = async function settingsView(root) {
       nordLine.replaceChildren(h('span.status-dot.bad'), e.message);
     }
   };
+  const vpnCountries = vst?.countries || [];
+  const popularSet = new Set(vst?.popular || []);
   const serverSelect = h('select.input', {
-    onchange: async e => { const [country, host] = e.target.value.split('|'); await save({ vpnCountry: country, vpnServer: host }); V.refresh(); toast(`VPN server: ${e.target.selectedOptions[0].textContent}`, { ms: 2000 }); },
-  }, Object.entries(vst?.servers || {}).map(([c, list]) => h('optgroup', { label: `${flag(c)} ${countryName(c)}` },
-    list.map(sv => h('option', { value: `${c}|${sv.host}`, selected: sv.host === vst?.server?.host }, `${flag(c)} ${sv.label}`)))));
+    onchange: async e => { await save({ vpnCountry: e.target.value }); V.refresh(); toast(`VPN country: ${e.target.selectedOptions[0].textContent}`, { ms: 2000 }); },
+  },
+    h('optgroup', { label: 'Popular for streaming' }, vpnCountries.filter(c => popularSet.has(c.code)).map(c => h('option', { value: c.code, selected: c.code === vst?.country }, `${flag(c.code)} ${c.name}`))),
+    h('optgroup', { label: 'All countries' }, vpnCountries.filter(c => !popularSet.has(c.code)).sort((a, b) => a.name.localeCompare(b.name)).map(c => h('option', { value: c.code, selected: c.code === vst?.country }, `${flag(c.code)} ${c.name}`))));
 
   // ---------- Live sports demo clock ----------
   const toLocalInput = iso => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
@@ -226,7 +229,7 @@ Views.settings = async function settingsView(root) {
       row('Home country', 'Availability is judged against this when no VPN is on.', h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
       row('VPN mode', s.vpnMode === 'auto' ? 'Automatic: Play picks the region, connects and plays; Cancel or leaving the show turns it off.' : 'Manual: you flip the VPN switch in the top bar.',
         seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
-      row('Region & server', 'Used by the switch. Automatic mode picks the country per title.', serverSelect)),
+      row('VPN country', `Used by the switch (${vpnCountries.length || 'all'} NordVPN countries; NordVPN picks its least-busy server). Automatic mode picks the country per title.`, serverSelect)),
       card(
         h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
@@ -235,7 +238,7 @@ Views.settings = async function settingsView(root) {
             h('button.btn.btn-primary.btn-sm', { onclick: saveNord }, 'Save & test'),
             s.nord?.hasPassword ? h('button.btn.btn-glass.btn-sm', { onclick: () => U.modal({ title: 'Remove NordVPN login?', body: 'The VPN switch will stop working until you add it again.', actions: [{ label: 'Cancel' }, { label: 'Remove', primary: true, onClick: async () => { await union.vpn.clearLogin(); toast('NordVPN login removed'); V.refresh(); App.route(); } }] }) }, 'Remove') : null),
           nordLine),
-        row('Other countries', 'NordVPN’s in-app servers are in the US, Netherlands and Sweden. For other countries, connect the NordVPN app and Union notices the new country.', h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')))),
+        row('Countries NordVPN doesn’t cover', 'NordVPN has no servers in a few countries (such as China). For those, connect another VPN app (e.g. Proton) and Union notices the new country.', h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')))),
 
     section('appearance', 'Appearance', null, card(
       row('Theme', null, (() => {

@@ -8,15 +8,15 @@ window.V = (() => {
   const veil = document.getElementById('connectVeil');
   let st = null;
   let busy = false;
-  let popCountry = null; // country whose servers the menu is showing
+  let popSearch = ''; // text typed in the menu's country search
 
   function render() {
     const on = Boolean(st?.on);
     ctl.classList.toggle('on', on);
     ctl.classList.toggle('busy', busy);
     toggleBtn.setAttribute('aria-checked', String(on));
-    toggleBtn.title = on ? `VPN on: ${countryName(st.country)} · ${st.server?.label || ''}. Click to turn off.` : st?.hasCredentials
-      ? `VPN off. Click to connect to ${countryName(st.country)} (${st.server?.label || 'auto'}).` : 'VPN off. Add your NordVPN login in Settings first.';
+    toggleBtn.title = on ? `VPN on: ${countryName(st.country)}${st.server ? ` · ${st.server.city}` : ''}. Click to turn off.` : st?.hasCredentials
+      ? `VPN off. Click to connect to ${countryName(st.country)}.` : 'VPN off. Add your NordVPN login in Settings first.';
     if (!pop.classList.contains('hidden')) renderPop();
   }
 
@@ -28,12 +28,12 @@ window.V = (() => {
     actions: [{ label: 'Later' }, { label: 'Open Settings', primary: true, onClick: () => App.openSettings('region') }],
   });
 
-  async function setOn(on, country, host) {
+  async function setOn(on, country) {
     if (busy) return;
     if (on && !st?.hasCredentials) return needLogin();
     busy = true; render();
     try {
-      st = on ? await union.vpn.on(country || st.country, host || st.server?.host) : await union.vpn.off();
+      st = on ? await union.vpn.on(country || st.country) : await union.vpn.off();
       U.set({ region: st.detected });
       toast(on ? `VPN on · ${flag(st.country)} ${countryName(st.country)}${st.detected?.country ? ` · you appear to be in ${countryName(st.detected.country)}` : ''}` : 'VPN off', { ms: 3000 });
     } catch (e) {
@@ -46,30 +46,34 @@ window.V = (() => {
     const seg = h('div.seg', {}, [['manual', 'Manual'], ['auto', 'Automatic']].map(([v, l]) => h(`button${st.mode === v ? '.on' : ''}`, {
       onclick: async () => { await union.settings.set({ vpnMode: v }); st = { ...st, mode: v }; renderPop(); toast(v === 'auto' ? 'Automatic: Play turns the VPN on when a title needs it' : 'Manual: you flip the switch', { ms: 2500 }); },
     }, l)));
-    // Countries first (big choices), then the cities of the chosen country.
-    const countries = Object.keys(st.servers || {});
-    const shownCountry = popCountry && countries.includes(popCountry) ? popCountry : st.country;
-    const servers = (st.servers?.[shownCountry] || []).map(s => ({ ...s, country: shownCountry }));
-    const current = st.server?.host;
-    const countryPicker = h('div.country-picker', {}, countries.map(c => h(`button.country-chip${c === shownCountry ? '.on' : ''}`, {
-      onclick: () => { popCountry = c; renderPop(); },
-    }, h('span.cc-flag', {}, flag(c)), h('span', {}, countryName(c)))));
+    // All NordVPN countries: popular streaming regions first, then A–Z; a search box filters them.
+    // NordVPN picks the least-busy server in the chosen country when connecting.
+    const all = st.countries || [];
+    const q = (popSearch || '').trim().toLowerCase();
+    const matches = c => !q || c.name.toLowerCase().includes(q) || c.code.toLowerCase() === q;
+    const popular = all.filter(c => (st.popular || []).includes(c.code) && matches(c));
+    const others = all.filter(c => !(st.popular || []).includes(c.code) && matches(c)).sort((a, b) => a.name.localeCompare(b.name));
+    const item = c => h(`button.server${c.code === st.country ? '.on' : ''}`, {
+      onclick: async () => {
+        await union.settings.set({ vpnCountry: c.code });
+        if (st.on) await setOn(true, c.code); else { st = { ...st, country: c.code }; renderPop(); render(); }
+      },
+    }, h('span', {}, flag(c.code)), h('span', {}, c.name), h('small', {}, c.code === st.country && st.on && st.server ? `${st.server.city} · ${st.server.load}% busy` : c.code));
+    const search = h('input.input.pop-search', { type: 'search', placeholder: `Search ${all.length || ''} countries…`, value: popSearch || '', spellcheck: 'false',
+      oninput: e => { popSearch = e.target.value; renderPop(); const s = pop.querySelector('.pop-search'); s.focus(); s.setSelectionRange(s.value.length, s.value.length); } });
     pop.replaceChildren(
       h('h4', {}, 'VPN · NordVPN'),
       h('p.pop-help', {}, st.mode === 'auto'
         ? 'Automatic: when a title needs another country, Play picks the region, connects and plays. Cancel or leaving the show turns it off.'
         : 'Manual: flip the switch yourself. Only Union’s player goes through the VPN.'),
       seg,
-      h('div.pop-label', {}, 'Country'),
-      countryPicker,
-      h('div.pop-label', {}, `Server in ${countryName(shownCountry)}`),
-      h('div.server-list', {}, servers.map(s => h(`button.server${s.host === current ? '.on' : ''}`, {
-        onclick: async () => {
-          await union.settings.set({ vpnCountry: s.country, vpnServer: s.host });
-          if (st.on) await setOn(true, s.country, s.host); else { st = { ...st, country: s.country, server: { label: s.label, host: s.host } }; renderPop(); render(); }
-        },
-      }, h('span', {}, flag(s.country)), h('span', {}, s.label), h('small', {}, s.country)))),
-      h('p.pop-help', { style: { marginTop: '10px' } }, 'These are the only countries NordVPN offers for in-app use. For any other country, connect the NordVPN app and Union notices it.'),
+      h('div.pop-label', {}, st.on ? `Connected · ${flag(st.country)} ${countryName(st.country)}` : 'Country'),
+      search,
+      h('div.server-list', {},
+        popular.length ? h('div.list-head', {}, 'Popular for streaming') : null, popular.map(item),
+        others.length ? h('div.list-head', {}, q ? 'More matches' : 'All countries') : null, others.map(item),
+        !popular.length && !others.length ? h('div.pop-help', { style: { padding: '10px' } }, all.length ? `No NordVPN country matches “${popSearch}”.` : 'Loading NordVPN’s country list…') : null),
+      h('p.pop-help', { style: { marginTop: '10px' } }, 'NordVPN picks its least-busy server in the country you choose. (NordVPN has no servers in a few countries, such as China.)'),
       h('div.pop-foot', {},
         h('button.btn.btn-glass.btn-sm', { onclick: () => { closePop(); App.openSettings('region'); } }, st.hasCredentials ? 'NordVPN login…' : 'Add NordVPN login…'),
         h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')));
@@ -77,7 +81,7 @@ window.V = (() => {
     pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 392, r.right - 380))}px`;
   }
   const gear = document.getElementById('vpnGear');
-  function openPop() { popCountry = null; renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
+  function openPop() { popSearch = ''; renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
   function closePop() { pop.classList.add('hidden'); gear.setAttribute('aria-expanded', 'false'); }
 
   toggleBtn.addEventListener('click', () => setOn(!st?.on));

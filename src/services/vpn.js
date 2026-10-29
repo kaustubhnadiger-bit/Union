@@ -2,49 +2,73 @@
 // Mac is untouched. It only ever turns on the user's OWN NordVPN; it never hides the VPN from a
 // service — if a service blocks it, the app says so.
 //
-// NordVPN offers SOCKS5 proxies that need the account's *service credentials*. Chromium can't
-// send a SOCKS5 password, so a local bridge (socksBridge.js) does the login; the player uses
-// http://127.0.0.1:<port>. Servers checked 29 Oct 2026: only US, NL and SE exist as proxies.
+// Uses NordVPN's HTTPS proxies (technology "proxy_ssl", the ones its browser extension uses):
+// <server>.proxy.nordvpn.com:89, TLS with a valid *.proxy.nordvpn.com certificate, login with the
+// account's *service credentials*. Countries and the least-busy server come from NordVPN's public
+// server API (api.nordvpn.com). Checked 29 Oct 2026: ~150 countries (no China: NordVPN has no
+// servers there). A local bridge (proxyBridge.js) does the login so no prompt ever appears.
 const { session, shell, safeStorage } = require('electron');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const settings = require('./settings');
 const region = require('./region');
-const bridge = require('./socksBridge');
+const bridge = require('./proxyBridge');
 
 const ses = () => session.fromPartition('persist:streaming');
+const API = 'https://api.nordvpn.com/v1';
+const PROXY_PORT = 89;
+// Shown first in the menu (common streaming regions), then everything else A–Z.
+const POPULAR = ['US', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'SG', 'NL', 'SE', 'IE', 'NZ', 'IT', 'ES', 'AE', 'KR', 'BR', 'MX', 'CH', 'IN'];
+// Tests only: UNION_PROXY_OVERRIDE=127.0.0.1:18443 UNION_PROXY_CA=/path/to/fake-ca.pem
+const OVERRIDE = process.env.UNION_PROXY_OVERRIDE;
+const TEST_CA = process.env.UNION_PROXY_CA ? fs.readFileSync(process.env.UNION_PROXY_CA) : null;
 
-const SERVERS = {
-  US: [
-    ['Auto (any US)', 'us.socks.nordhold.net'], ['New York', 'new-york.us.socks.nordhold.net'], ['Los Angeles', 'los-angeles.us.socks.nordhold.net'],
-    ['Chicago', 'chicago.us.socks.nordhold.net'], ['Dallas', 'dallas.us.socks.nordhold.net'], ['Atlanta', 'atlanta.us.socks.nordhold.net'],
-    ['San Francisco', 'san-francisco.us.socks.nordhold.net'], ['Phoenix', 'phoenix.us.socks.nordhold.net'],
-  ],
-  NL: [['Auto (any Netherlands)', 'nl.socks.nordhold.net'], ['Amsterdam', 'amsterdam.nl.socks.nordhold.net']],
-  SE: [['Auto (any Sweden)', 'se.socks.nordhold.net'], ['Stockholm', 'stockholm.se.socks.nordhold.net']],
-};
-const COUNTRIES = Object.keys(SERVERS);
-const PORT = 1080;
-// For testing without real credentials: UNION_SOCKS_OVERRIDE=127.0.0.1:18080 sends every server there.
-const OVERRIDE = process.env.UNION_SOCKS_OVERRIDE;
-
-let active = null; // { country, host, label, bridge, auto }
+let active = null; // { country, host, city, load, bridge, auto }
 let onChange = () => {};
 const setChangeHandler = fn => { onChange = fn; };
+
+// ---------- NordVPN server list ----------
+let countryCache = { at: 0, list: [] };
+async function countries() {
+  if (countryCache.list.length && Date.now() - countryCache.at < 24 * 3600 * 1000) return countryCache.list;
+  const res = await fetch(`${API}/servers/countries`);
+  if (!res.ok) throw new Error(`NordVPN server list unavailable (${res.status})`);
+  const list = (await res.json()).filter(c => c.serverCount > 0).map(c => ({ id: c.id, code: c.code, name: c.name }));
+  list.sort((a, b) => {
+    const pa = POPULAR.indexOf(a.code), pb = POPULAR.indexOf(b.code);
+    return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb) || a.name.localeCompare(b.name);
+  });
+  countryCache = { at: Date.now(), list };
+  return list;
+}
+
+// Least-busy HTTPS-proxy servers in a country, best first.
+async function serversIn(code) {
+  const c = (await countries()).find(x => x.code === code);
+  if (!c) throw new Error(`NordVPN has no servers in ${code}.`);
+  const q = `filters[country_id]=${c.id}&filters[servers_technologies][identifier]=proxy_ssl&limit=5`;
+  const res = await fetch(`${API}/servers/recommendations?${q}`);
+  if (!res.ok) throw new Error(`NordVPN server list unavailable (${res.status})`);
+  const list = (await res.json()).filter(s => s.status === 'online');
+  if (!list.length) throw new Error(`NordVPN has no in-app servers in ${c.name} right now.`);
+  return list.map(s => ({
+    country: code,
+    host: `${s.hostname.split('.')[0]}.proxy.nordvpn.com`, // the proxy's certificate is for *.proxy.nordvpn.com
+    city: s.locations?.[0]?.country?.city?.name || c.name,
+    load: s.load,
+  }));
+}
 
 // ---------- credentials (password encrypted with the macOS Keychain via safeStorage) ----------
 function credentials() {
   const n = settings.get().nord || {};
   if (!n.username || !n.passwordEnc) return null;
-  try {
-    const password = safeStorage.decryptString(Buffer.from(n.passwordEnc, 'base64'));
-    return { username: n.username, password };
-  } catch { return null; }
+  try { return { username: n.username, password: safeStorage.decryptString(Buffer.from(n.passwordEnc, 'base64')) }; }
+  catch { return null; }
 }
 
 function saveCredentials(username, password) {
-  const n = settings.get().nord || {};
-  const patch = { ...n, username: (username || '').trim() };
+  const patch = { ...(settings.get().nord || {}), username: (username || '').trim() };
   if (password) {
     if (!safeStorage.isEncryptionAvailable()) throw new Error('macOS Keychain encryption is not available');
     patch.passwordEnc = safeStorage.encryptString(password).toString('base64');
@@ -54,37 +78,38 @@ function saveCredentials(username, password) {
 
 function clearCredentials() { settings.update({ nord: { ...(settings.get().nord || {}), username: '', passwordEnc: '' } }); }
 
-// ---------- servers ----------
-function serverFor(country, host) {
-  const list = SERVERS[country];
-  if (!list) return null;
-  const pick = list.find(([, h]) => h === host) || list[0];
-  return { country, label: pick[0], host: pick[1] };
-}
-
 function upstreamFor(host) {
   const creds = credentials();
   if (!creds) throw Object.assign(new Error('Add your NordVPN service username and password in Settings → Region & VPN first.'), { code: 'NO_CREDS' });
-  const [h, p] = OVERRIDE ? OVERRIDE.split(':') : [host, PORT];
-  return { host: h, port: Number(p), ...creds };
+  const [h, p] = OVERRIDE ? OVERRIDE.split(':') : [host, PROXY_PORT];
+  return { host: h, port: Number(p), ...creds, ...(TEST_CA ? { ca: TEST_CA } : {}) };
 }
 
 // ---------- on / off ----------
-async function turnOn(country, { host, auto = false } = {}) {
-  const s = settings.get();
-  const target = serverFor(country || s.vpnCountry || 'US', host || (country === s.vpnCountry ? s.vpnServer : null));
-  if (!target) throw new Error(`NordVPN has no in-app servers in ${country}. Use the NordVPN app for that country.`);
-  if (active && active.host === target.host) { active.auto = active.auto && auto; return status(); }
+async function turnOn(country, { auto = false } = {}) {
+  const code = country || settings.get().vpnCountry || 'US';
+  if (active?.country === code) { active.auto = active.auto && auto; return status(); }
+  const candidates = OVERRIDE ? [{ country: code, host: 'test.proxy.nordvpn.com', city: 'Test', load: 0 }] : await serversIn(code);
   await turnOff({ silent: true });
-  const b = await bridge.start(upstreamFor(target.host));
-  try { await b.test(); } catch (err) { await b.close(); throw err; } // wrong password / server down → stay off
-  await ses().setProxy({ proxyRules: `http://127.0.0.1:${b.port}`, proxyBypassRules: '<local>' });
-  await ses().closeAllConnections?.();
-  active = { ...target, bridge: b, auto };
-  settings.update({ vpnOn: true, vpnCountry: target.country, vpnServer: target.host });
-  const st = await status(true);
-  onChange(st);
-  return st;
+  let lastErr;
+  for (const server of candidates.slice(0, 3)) { // a busy/down server → try the next one
+    const b = await bridge.start(upstreamFor(server.host));
+    try {
+      await b.test();
+      await ses().setProxy({ proxyRules: `http://127.0.0.1:${b.port}`, proxyBypassRules: '<local>' });
+      await ses().closeAllConnections?.();
+      active = { ...server, bridge: b, auto };
+      settings.update({ vpnOn: true, vpnCountry: code });
+      const st = await status(true);
+      onChange(st);
+      return st;
+    } catch (err) {
+      await b.close();
+      lastErr = err;
+      if (err.code === 'AUTH') break; // wrong login: another server won't help
+    }
+  }
+  throw lastErr || new Error('Could not connect to NordVPN');
 }
 
 async function turnOff({ silent = false } = {}) {
@@ -101,48 +126,53 @@ async function turnOff({ silent = false } = {}) {
 }
 
 // Turned on by Automatic mode for one playback? Then turn it off when that playback ends.
-async function endAutoSession() {
-  if (active?.auto) return turnOff();
-  return null;
-}
+async function endAutoSession() { return active?.auto ? turnOff() : null; }
 
 async function status(force = false) {
   const s = settings.get();
   const where = await region.detectCountry(force);
+  const list = await countries().catch(() => []);
   return {
     on: Boolean(active),
     auto: Boolean(active?.auto),
     country: active?.country || s.vpnCountry || 'US',
-    server: active ? { label: active.label, host: active.host } : serverFor(s.vpnCountry || 'US', s.vpnServer),
+    server: active ? { host: active.host, city: active.city, load: active.load } : null,
     mode: s.vpnMode === 'auto' ? 'auto' : 'manual',
     hasCredentials: Boolean(credentials()),
     username: s.nord?.username || '',
-    servers: Object.fromEntries(COUNTRIES.map(c => [c, SERVERS[c].map(([label, host]) => ({ label, host }))])),
+    countries: list.map(c => ({ code: c.code, name: c.name })),
+    popular: POPULAR,
     detected: where,
     home: s.homeCountry,
     away: Boolean(where.country && where.country !== s.homeCountry),
   };
 }
 
-// Checks credentials against a server without changing anything.
+// Checks the login against a server without changing anything.
 async function testLogin(country = 'US') {
-  const b = await bridge.start(upstreamFor(serverFor(country).host));
+  const [server] = OVERRIDE ? [{ host: 'test.proxy.nordvpn.com' }] : await serversIn(country);
+  const b = await bridge.start(upstreamFor(server.host));
   try { await b.test(); return true; } finally { await b.close(); }
 }
 
-// Best NordVPN country for a title: one of the title's VPN countries that NordVPN covers,
-// preferring countries where a service early in your Play order has it.
-function bestCountry(abroad, order) {
-  for (const service of order) for (const c of abroad[service] || []) if (COUNTRIES.includes(c)) return { country: c, service };
+// Best NordVPN country for a title: a country where a service early in your Play order has it,
+// preferring common streaming regions (US, GB, CA…) among those.
+async function bestCountry(abroad, order) {
+  const have = new Set((await countries().catch(() => [])).map(c => c.code));
+  const rank = c => { const i = POPULAR.indexOf(c); return i === -1 ? 999 : i; };
+  for (const service of order) {
+    const options = (abroad[service] || []).filter(c => have.has(c)).sort((a, b) => rank(a) - rank(b));
+    if (options.length) return { country: options[0], service };
+  }
   return null;
 }
 
-// At startup: the VPN always starts OFF (a forgotten VPN would silently change every service's region).
+// At startup the VPN is always OFF (a forgotten VPN would silently change every service's region).
 async function applyFromSettings() {
   if (!active) { await ses().setProxy({ mode: 'direct' }); settings.update({ vpnOn: false }); }
 }
 
-// Opens the NordVPN Mac app (for countries the in-app servers don't cover).
+// Opens the NordVPN Mac app.
 function openVpnApp() {
   const found = ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'].find(p => fs.existsSync(p));
   if (found) { shell.openPath(found); return true; }
@@ -150,4 +180,4 @@ function openVpnApp() {
   return false;
 }
 
-module.exports = { turnOn, turnOff, endAutoSession, status, testLogin, saveCredentials, clearCredentials, bestCountry, applyFromSettings, openVpnApp, setChangeHandler, COUNTRIES };
+module.exports = { turnOn, turnOff, endAutoSession, status, testLogin, saveCredentials, clearCredentials, bestCountry, applyFromSettings, openVpnApp, setChangeHandler, countries };

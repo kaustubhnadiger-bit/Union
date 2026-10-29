@@ -18,8 +18,7 @@ const DEFAULTS = {
   // VPN (NordVPN, in-app). 'manual' = you flip the switch; 'auto' = Play turns it on (right
   // country), and it turns off when you cancel or leave the show.
   vpnMode: 'manual',
-  vpnCountry: 'US', // NordVPN country used by the switch: 'US' | 'NL' | 'SE'
-  vpnServer: null, // NordVPN host, null = auto for that country
+  vpnCountry: 'US', // NordVPN country used by the switch (any NordVPN country; least-busy server is picked)
   vpnOn: false, // always false at startup
   nord: { username: '', passwordEnc: '' }, // service credentials; password encrypted by the macOS Keychain
   autoSkip: true,

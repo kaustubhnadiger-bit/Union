@@ -18,7 +18,8 @@ Licenses were checked on 29 Oct 2026 using the GitHub API (`gh api repos/<owner>
 | [Electronic-Mango/simple-justwatch-python-api](https://github.com/Electronic-Mango/simple-justwatch-python-api) | MIT | **Reverse-engineered JustWatch GraphQL API** (`https://apis.justwatch.com/graphql`): the `GetSearchTitles` / `GetTitleNode` queries, `externalIds.tmdbId`, and `offers[].standardWebURL` deep links | Queries ported to JavaScript and trimmed (`src/services/justwatch.js`); MIT notice in `THIRD_PARTY_LICENSES/` |
 | [u61d/netflix-linux](https://github.com/u61d/netflix-linux) | MIT | Extra reference: castLabs Netflix app with profiles and auto-skip | Reference only |
 | [jolpica/jolpica-f1](https://github.com/jolpica/jolpica-f1) | Apache-2.0 | Formula 1 schedule API (`https://api.jolpi.ca/ergast/f1/current.json`), the successor to Ergast | Used as a web API |
-| [apify/proxy-chain](https://github.com/apify/proxy-chain) | Apache-2.0 | Planned: a local bridge for NordVPN's SOCKS5 proxies (Chromium can't send SOCKS5 passwords) | Not used yet |
+| [apify/proxy-chain](https://github.com/apify/proxy-chain) | Apache-2.0 | The idea of a local proxy bridge: Union's player talks to 127.0.0.1, and the bridge logs in to NordVPN's encrypted HTTPS proxies (`<server>.proxy.nordvpn.com:89`, ~150 countries) | Idea only; `src/services/proxyBridge.js` written from scratch |
+| [NordVPN public server API](https://api.nordvpn.com/v1/servers/countries) | Public API | Country list and least-busy "proxy_ssl" server per country | Used as a web API |
 
 ## Data sources
 - **TMDB** for images, descriptions, seasons, episodes and watch providers. *This product uses the TMDB API but is not endorsed or certified by TMDB.* TMDB's where-to-watch data is provided by JustWatch.

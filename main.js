@@ -123,7 +123,7 @@ handle('title:availability', (type, id) => region.forTitle(type, id));
 
 handle('region:detect', force => region.detectCountry(force));
 handle('vpn:status', force => vpn.status(force));
-handle('vpn:on', (country, host) => vpn.turnOn(country, { host }));
+handle('vpn:on', country => vpn.turnOn(country));
 handle('vpn:off', () => vpn.turnOff());
 handle('vpn:openApp', () => vpn.openVpnApp());
 handle('vpn:saveLogin', (username, password) => { vpn.saveCredentials(username, password); return vpn.status(); });
@@ -142,7 +142,7 @@ handle('play:title', async req => {
   let r = await play.resolve(req);
   if (!r.ok && r.reason === 'vpn' && settings.get().vpnMode === 'auto') {
     const st = await vpn.status();
-    const pick = st.hasCredentials && vpn.bestCountry(r.abroad || {}, play.playOrder());
+    const pick = st.hasCredentials && await vpn.bestCountry(r.abroad || {}, play.playOrder());
     if (pick) {
       send('vpn:connecting', { country: pick.country, title: req.title });
       try { await vpn.turnOn(pick.country, { auto: true }); }
@@ -153,7 +153,7 @@ handle('play:title', async req => {
       if (r.ok) r.vpnAuto = { country: pick.country };
       else await vpn.endAutoSession();
     } else if (st.hasCredentials) {
-      r.noNordCountry = true; // available abroad, but not in a country NordVPN's in-app servers cover
+      r.noNordCountry = true; // available abroad, but only in countries NordVPN has no servers in
     }
   }
   if (r.ok && r.player) { // the loading screen says which VPN country it's going through
