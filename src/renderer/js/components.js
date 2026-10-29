@@ -95,7 +95,7 @@ window.C = (() => {
     try {
       const r = await union.play.title({ type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service });
       if (r.ok && r.external) {
-        toast(`Opening ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (the in-app player can't decode Apple's encryption yet).`, { ms: 6000 });
+        toast(`Playing ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (the in-app player can't decode Apple's encryption yet).`, { ms: 6000 });
         return;
       }
       if (r.ok) {
