@@ -3,15 +3,50 @@
 // GET /{movie|tv}/{id}/watch/providers, which returns results keyed by country code.
 const settings = require('./settings');
 
-const BASE = 'https://api.themoviedb.org/3';
-const TTL = 10 * 60 * 1000;
+const fs = require('fs');
+const path = require('path');
+
+// api.tmdb.org is TMDB's official alternate host for the same API. Some Indian ISPs (Jio)
+// block or throttle api.themoviedb.org: on 29 Oct 7 of 10 connections failed there while
+// api.tmdb.org answered 15 of 15. Try it first, fall back to the main host.
+const HOSTS = ['https://api.tmdb.org/3', 'https://api.themoviedb.org/3'];
+let preferred = 0; // index into HOSTS; switches if the other one starts working better
+// Lists (trending, discover, search) change during the day; details, seasons and
+// where-to-watch barely do. Both are kept on disk so a relaunch doesn't re-download everything.
+const TTL_LIST = 30 * 60 * 1000;
+const TTL_STABLE = 6 * 3600 * 1000;
+const ttlFor = url => (/\/(trending|discover|search)\//.test(url) || /\/movie\/upcoming/.test(url) ? TTL_LIST : TTL_STABLE);
 const cache = new Map();
 const inflight = new Map();
 
+// ---- disk cache (tmdb-cache.json in the app's data folder) ----
+let diskFile = null;
+try { diskFile = path.join(require('electron').app.getPath('userData'), 'tmdb-cache.json'); } catch { /* tests: memory only */ }
+let diskLoaded = false;
+function loadDisk() {
+  if (diskLoaded || !diskFile) return;
+  diskLoaded = true;
+  try {
+    const saved = JSON.parse(fs.readFileSync(diskFile, 'utf8'));
+    for (const [url, entry] of Object.entries(saved)) if (Date.now() - entry.t < ttlFor(url)) cache.set(url, entry);
+  } catch { /* first run */ }
+}
+let saveTimer = null;
+function saveDiskSoon() {
+  if (!diskFile || saveTimer) return;
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    const keep = {};
+    for (const [url, entry] of cache) if (Date.now() - entry.t < ttlFor(url)) keep[url] = entry;
+    fs.writeFile(diskFile, JSON.stringify(keep), () => {});
+  }, 5000);
+}
+
 // The home page asks for a few hundred things at once; TMDB resets connections if we
 // open them all together, so requests queue up and run at most MAX_PARALLEL at a time.
-// Background work (badges for whole rows) goes in the low queue, so a title you click on isn't stuck behind it.
-const MAX_PARALLEL = 6;
+// Background work (badges for whole rows, Coming Soon) goes in the low queue, so what you
+// look at first isn't stuck behind it.
+const MAX_PARALLEL = 10;
 let running = 0;
 const queues = { high: [], low: [] };
 function limited(fn, low) {
@@ -24,30 +59,34 @@ function limited(fn, low) {
   });
 }
 
-async function fetchJson(url, path, token) {
+// rel = "/tv/1408?…". Retries network failures, alternating hosts; HTTP errors (401/404) are final.
+async function fetchJson(rel, path, token) {
   for (let attempt = 0; ; attempt++) {
+    const host = (preferred + attempt) % HOSTS.length;
     try {
-      const res = await fetch(url, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
+      const res = await fetch(HOSTS[host] + rel, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
       if (res.status === 429 && attempt < 3) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue; }
       if (!res.ok) throw Object.assign(new Error(`TMDB ${res.status} on ${path}`), { final: true });
+      preferred = host;
       return await res.json();
     } catch (e) {
-      if (e.final || attempt >= 2) throw e;
-      await new Promise(r => setTimeout(r, 400 * (attempt + 1))); // network blip: retry
+      if (e.final || attempt >= 3) throw e;
+      await new Promise(r => setTimeout(r, 300 * (attempt + 1))); // network blip: retry on the other host
     }
   }
 }
 
 async function get(path, params = {}, { low = false } = {}) {
   const qs = new URLSearchParams(Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== ''));
-  const url = `${BASE}${path}${qs.toString() ? `?${qs}` : ''}`;
+  const url = `${path}${qs.toString() ? `?${qs}` : ''}`; // cache key + relative URL (host-independent)
+  loadDisk();
   const hit = cache.get(url);
-  if (hit && Date.now() - hit.t < TTL) return hit.v;
+  if (hit && Date.now() - hit.t < ttlFor(url)) return hit.v;
   if (inflight.has(url)) return inflight.get(url);
   const token = settings.get().tmdbToken;
   if (!token) throw new Error('No TMDB token set. Add it in Settings.');
   const p = limited(() => fetchJson(url, path, token), low)
-    .then(v => { cache.set(url, { t: Date.now(), v }); return v; })
+    .then(v => { cache.set(url, { t: Date.now(), v }); saveDiskSoon(); return v; })
     .finally(() => inflight.delete(url));
   inflight.set(url, p);
   return p;
@@ -81,8 +120,8 @@ async function search(query, page = 1) {
   return data.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => card(r));
 }
 
-async function details(type, id) {
-  const d = await get(`/${type}/${id}`, { append_to_response: 'credits,content_ratings,release_dates,external_ids' });
+async function details(type, id, opts) {
+  const d = await get(`/${type}/${id}`, { append_to_response: 'credits,content_ratings,release_dates,external_ids' }, opts);
   const base = card(d, type);
   let cert = '';
   if (type === 'tv') cert = (d.content_ratings?.results || []).find(r => r.iso_3166_1 === 'IN' || r.iso_3166_1 === 'US')?.rating || '';

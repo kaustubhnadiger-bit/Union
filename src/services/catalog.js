@@ -100,7 +100,9 @@ async function applyFilters(items, filters) {
 }
 
 // ---------- browse (Movies / TV / Kids / Docs pages + filter sheet) ----------
-async function browse(filters, page = 1) {
+// opts.quick: for Home rows (20 cards) — one page per query and at most 40 titles checked,
+// instead of two pages and every result (the full Browse page).
+async function browse(filters, page = 1, { quick = false } = {}) {
   const f = { ...DEFAULT_FILTERS, ...filters };
   const kinds = f.type === 'movie' ? ['movie'] : f.type === 'tv' ? ['tv'] : ['movie', 'tv'];
   const pool = servicePool(f);
@@ -121,14 +123,14 @@ async function browse(filters, page = 1) {
       const p = { ...params, watch_region: r, with_watch_monetization_types: 'flatrate|free|ads' };
       const ids = poolForQuery ? providerIds(poolForQuery) : '';
       if (ids) p.with_watch_providers = ids;
-      for (const pg of [page, page + 1]) requests.push(tmdb.discover(kind, { ...p, page: pg }).then(d => d.results).catch(() => []));
+      for (const pg of quick ? [page] : [page, page + 1]) requests.push(tmdb.discover(kind, { ...p, page: pg }).then(d => d.results).catch(() => []));
     }
   }
   const seen = new Set();
   const merged = (await Promise.all(requests)).flat()
     .filter(c => { const k = `${c.type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => b.popularity - a.popularity);
-  const annotated = await region.annotate(merged);
+  const annotated = await region.annotate(quick ? merged.slice(0, 40) : merged);
   return applyFilters(annotated.filter(streamable), f);
 }
 
@@ -175,13 +177,13 @@ async function row(id) {
     case 'mine': cards = await popularOn(mine().filter(k => byKey[k]?.tmdbIds.length)); break;
     case 'vpn': {
       const picks = await cardsFor(VPN_PICKS);
-      const scanned = await browse({ vpn: 'vpn', onlyMine: true });
+      const scanned = await browse({ vpn: 'vpn', onlyMine: true }, 1, { quick: true });
       const seen = new Set(picks.map(c => `${c.type}:${c.id}`));
       const annotatedPicks = await region.annotate(picks);
       return [...annotatedPicks.filter(c => c.avail?.status === 'vpn'), ...scanned.filter(c => !seen.has(`${c.type}:${c.id}`))].slice(0, 20);
     }
-    case 'docs': return (await browse({ type: 'doc' })).slice(0, 20);
-    case 'kids': return (await browse({ type: 'kids' })).slice(0, 20);
+    case 'docs': return (await browse({ type: 'doc' }, 1, { quick: true })).slice(0, 20);
+    case 'kids': return (await browse({ type: 'kids' }, 1, { quick: true })).slice(0, 20);
     default:
       if (byKey[id]) cards = await popularOn([id]);
       else throw new Error(`Unknown row ${id}`);

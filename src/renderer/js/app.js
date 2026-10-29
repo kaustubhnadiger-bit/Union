@@ -15,6 +15,8 @@ window.App = (() => {
     const next = order[(order.indexOf(state.settings.theme) + 1) % order.length];
     U.set({ settings: await union.settings.set({ theme: next }) });
     applyTheme(next);
+    // Keep Settings → Appearance in step if it's on screen.
+    document.querySelectorAll('[data-theme-choice]').forEach(b => b.classList.toggle('on', b.dataset.themeChoice === next));
     toast(`Theme: ${next[0].toUpperCase()}${next.slice(1)}`, { ms: 1500 });
   });
 

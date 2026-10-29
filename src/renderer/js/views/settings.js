@@ -220,7 +220,11 @@ Views.settings = async function settingsView(root) {
       h('div.set-row.stacked', {}, h('div.set-label', {}, 'Proxies for in-app mode', h('small', {}, 'HTTP/HTTPS with username & password, or SOCKS5 without.')), proxyRows))),
 
     section('appearance', 'Appearance', null, card(
-      row('Theme', null, seg([['light', '☀︎ Light'], ['dark', '☾ Dark'], ['system', 'System']], s.theme, async v => { await save({ theme: v }); App.applyTheme(v); })))),
+      row('Theme', null, (() => {
+        const el = seg([['light', '☀︎ Light'], ['dark', '☾ Dark'], ['system', 'System']], s.theme, async v => { await save({ theme: v }); App.applyTheme(v); });
+        [...el.children].forEach((b, i) => { b.dataset.themeChoice = ['light', 'dark', 'system'][i]; }); // lets the ◐ button keep this in step
+        return el;
+      })()))),
 
     section('live', 'Live sports', 'Nothing in F1 is live at 1:45 PM on 30 Oct. Demo time pretends it’s during a session so the Live page shows a LIVE event (clearly labelled). Play still opens the real FanCode page.', card(
       row('Demo time', s.demoMode.enabled ? 'On: “DEMO TIME” shows in the top bar.' : 'Off: real time.', demoTime),

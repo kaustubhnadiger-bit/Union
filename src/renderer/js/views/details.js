@@ -2,9 +2,9 @@ Views.details = async function details(root, type, id) {
   const { h, img, flag, countryName, runtime, fmtDate } = U;
   root.replaceChildren(h('div.page', {}, h('div.detail-hero.skeleton')));
 
-  let d, avail, order;
+  let d, avail, order, signedIn;
   try {
-    [d, avail, order] = await Promise.all([union.title.details(type, id), union.title.availability(type, id), union.play.order().catch(() => ({ effective: [] }))]);
+    [d, avail, order, signedIn] = await Promise.all([union.title.details(type, id), union.title.availability(type, id), union.play.order().catch(() => ({ effective: [] })), union.services.status().catch(() => ({}))]);
   } catch (e) {
     root.replaceChildren(h('div.state', {}, h('h3', {}, 'Couldn’t load this title'), e.message));
     return;
@@ -16,8 +16,9 @@ Views.details = async function details(root, type, id) {
   const meta = [d.year, type === 'tv' ? `${d.numberOfSeasons} Season${d.numberOfSeasons === 1 ? '' : 's'}` : runtime(d.runtime), d.certification, d.rating ? `★ ${d.rating.toFixed(1)}` : '']
     .filter(Boolean).join(' · ');
   const playable = avail.status === 'available';
-  // Your services that have it here, in your Play order (Settings → Play order).
-  const rank = k => { const i = order.effective.indexOf(k); return i === -1 ? 99 : i; };
+  // Your services that have it here, in the order Play will actually try them: your Play order
+  // (Settings → Play order), with services you're signed out of moved to the end (Play skips them).
+  const rank = k => { const i = order.effective.indexOf(k); return (i === -1 ? 99 : i) + (signedIn[k] === false ? 100 : 0); };
   const myHere = [...avail.here.mine].sort((a, b) => rank(a) - rank(b));
   const streamingNow = !['none', 'rent'].includes(avail.status);
   const launch = d.launch;
@@ -53,7 +54,7 @@ Views.details = async function details(root, type, id) {
         !streamingNow && launch
           ? h('button.btn.btn-primary', { disabled: true, title: 'Not out yet' }, `Coming ${launchAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`)
           : h('button.btn.btn-primary', { onclick: () => C.playTitle(item) }, playable ? `▶ Play on ${C.provider(myHere[0])?.name || myHere[0]}` : avail.status === 'vpn' ? '🌍 Play with VPN' : '▶ Play'),
-        myHere.length > 1 ? myHere.slice(1).map(k => h('button.btn.btn-glass', { onclick: () => C.playTitle(item, { service: k }) }, `on ${C.provider(k)?.name}`)) : null,
+        myHere.length > 1 ? myHere.slice(1).map(k => h('button.btn.btn-glass', { onclick: () => C.playTitle(item, { service: k }), title: signedIn[k] === false ? 'You’re signed out of this service' : '' }, `on ${C.provider(k)?.name}${signedIn[k] === false ? ' (sign in)' : ''}`)) : null,
         avail.perCountry?.[region]?.link ? h('button.btn.btn-glass', { onclick: () => union.openExternal(avail.perCountry[region].link) }, 'Open in Browser ↗') : null),
       launchPanel));
 

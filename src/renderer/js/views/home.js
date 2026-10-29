@@ -36,8 +36,11 @@ Views.home = async function home(root) {
   }
 
   try {
-    const featured = await union.home.row('featured');
-    heroSlot.replaceWith(C.hero(featured.filter(f => f.backdrop)));
+    let featured = (await union.home.row('featured')).filter(f => f.backdrop);
+    // None of the featured picks streaming right now? Use trending titles so the banner is never empty.
+    if (!featured.length) featured = (await union.home.row('trending')).filter(f => f.backdrop).slice(0, 6);
+    if (featured.length) heroSlot.replaceWith(C.hero(featured));
+    else heroSlot.remove();
   } catch (e) {
     heroSlot.replaceWith(h('div.state', {}, h('h3', {}, 'Couldn’t reach TMDB'), e.message, h('div', { style: { marginTop: '14px' } }, h('button.btn.btn-glass.btn-sm', { onclick: () => location.hash = '#/settings' }, 'Open Settings'))));
   }

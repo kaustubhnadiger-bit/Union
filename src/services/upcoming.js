@@ -60,7 +60,7 @@ async function list() {
   // services: use the service you watch it on, else the one carrying it in your region.
   const watchedOn = Object.fromEntries(history.list().filter(e => e.type === 'tv').map(e => [e.id, e.service]));
   const followIds = [...new Set([...Object.keys(watchedOn).map(Number), 95396, 1408, 66732, 94997, 76479, 125988, 95480])].slice(0, 20);
-  const seasonQueries = followIds.map(id => tmdb.details('tv', id).then(async d => {
+  const seasonQueries = followIds.map(id => tmdb.details('tv', id, { low: true }).then(async d => {
     const l = launchFor(d);
     if (!l) return [];
     if (!l.service) {
@@ -83,7 +83,7 @@ async function list() {
   ]);
 
   // Shows and movies need full details for an exact date and place.
-  const detailed = await Promise.all([...shows, ...movies].map(c => tmdb.details(c.type, c.id)
+  const detailed = await Promise.all([...shows, ...movies].map(c => tmdb.details(c.type, c.id, { low: true })
     .then(d => { const l = launchFor(d); if (!l) return null; if (c.launch?.service && !l.service) l.service = c.launch.service; return toCard(d, l); })
     .catch(() => null)));
 
