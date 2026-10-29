@@ -171,8 +171,9 @@ module.exports = function unionRuntime(params, recipe) {
       const v = video();
       // Finished an episode/movie: one final report so the app can move on (or drop a finished show).
       if (v && v.ended && state.playingSince) once(`ended:${state.nowPlaying?.season}x${state.nowPlaying?.episode}`, () => trackProgress(true));
-      // Some players load paused (autoplay rules); nudge them once the video is ready.
-      if (v && v.paused && v.readyState >= 2 && params.mode !== 'login' && tries('nudge', 6)) v.play?.().catch(() => {});
+      // Some players load paused (autoplay rules); nudge them once the video is ready. Only before
+      // playback has ever started: after that, a paused video means *you* paused it, so leave it alone.
+      if (v && v.paused && v.readyState >= 2 && !state.playingSince && params.mode !== 'login' && tries('nudge', 6)) v.play?.().catch(() => {});
       if (!state.veilDone && Date.now() - state.startedAt > 30000) { lift('timeout'); once('timeout', () => report('timeout')); }
     } catch (e) { once('crash:' + e.message, () => report('debug', { message: String(e && e.message) })); }
   }
