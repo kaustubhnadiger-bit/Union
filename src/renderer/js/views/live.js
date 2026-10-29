@@ -17,6 +17,7 @@ async function playLive(ev) {
   try {
     const r = await union.play.live(ev);
     if (r.ok) U.toast(`Opening ${C.provider(r.service)?.name || r.service}… Press Esc to come back.`);
+    else if (r.reason === 'no-stream') U.toast(`No stream for ${ev.title} in ${U.countryName(U.state.region?.country || 'IN')}.`, { error: true });
     else U.toast(`${C.provider(r.service)?.name || r.service} isn't in your services.`, { error: true });
   } catch (e) { U.toast(e.message, { error: true }); }
 }

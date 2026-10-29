@@ -11,12 +11,12 @@ window.C = (() => {
     return h('div.logo', { title: p.name }, h('img', { src: img(p.logo, 'w92'), alt: p.name, loading: 'lazy' }));
   }
 
-  // ✅ / 🌍 / ❌ / 💰 badge from the main process's availability decision.
+  // 🌍 / ❌ / 💰 badge (nothing when you can just watch it) from the main process's availability decision.
   function badge(avail, { long = false } = {}) {
     if (!avail) return null;
     const here = U.countryName(avail.region || state.region?.country || state.settings?.homeCountry || 'IN');
     switch (avail.status) {
-      case 'available': return h('span.badge.available', { title: `Watch now in ${here}` }, long ? `✓ Watch now in ${here}` : '✓ Available');
+      case 'available': return null; // watchable here: no tag, the logos say where
       case 'vpn': {
         const cs = avail.vpnCountries || [];
         return h('span.badge.vpn', { title: `Not in ${here} on your services. Available in: ${cs.map(countryName).join(', ')}` }, `🌍 VPN · ${cs.slice(0, 2).join(', ')}${cs.length > 2 ? ` +${cs.length - 2}` : ''}`);
@@ -27,6 +27,35 @@ window.C = (() => {
     }
   }
 
+  // ---------- ＋ My List corner button (bottom-right of every card) ----------
+  // One cached set of saved titles, so each card knows ＋ or ✓ without asking the main process.
+  const saved = new Set();
+  const keyOf = (type, id) => `${type}:${Number(id)}`;
+  const syncButtons = () => document.querySelectorAll('.list-add').forEach(b => setAdd(b, saved.has(b.dataset.key)));
+  const fill = list => { saved.clear(); list.forEach(e => saved.add(keyOf(e.type, e.id))); syncButtons(); };
+  union.watchlist.list().then(fill).catch(() => {});
+  union.watchlist.onChange(fill);
+  function setAdd(btn, on) {
+    btn.textContent = on ? '✓' : '＋';
+    btn.classList.toggle('on', on);
+    btn.title = on ? 'In My List (click to remove)' : 'Add to My List';
+  }
+  function listAdd(item) {
+    const key = keyOf(item.type, item.id);
+    const btn = h('button.mini.list-add', { 'data-key': key, onclick: async e => {
+      e.stopPropagation();
+      const on = saved.has(key);
+      on ? saved.delete(key) : saved.add(key); setAdd(btn, !on); // feels instant; onChange confirms
+      try {
+        if (on) await union.watchlist.remove(item.type, item.id);
+        else await union.watchlist.add({ type: item.type, id: item.id, title: item.title, year: item.year, poster: item.poster, backdrop: item.backdrop, genreIds: item.genreIds });
+        toast(on ? `Removed ${item.title} from My List` : `Added ${item.title} to My List`, { ms: 2000 });
+      } catch (err) { toast(`My List: ${err.message}`, { error: true }); }
+    } });
+    setAdd(btn, saved.has(key));
+    return btn;
+  }
+
   // Logos to show on a card: my services here first, then my services abroad.
   function cardLogos(avail) {
     if (!avail) return [];
@@ -34,12 +63,12 @@ window.C = (() => {
     return keys.slice(0, 3).map(k => logo(k));
   }
 
-  function card(item, { variant = 'landscape' } = {}) {
+  function card(item, { variant = 'landscape', listButton = true } = {}) {
     const poster = variant === 'poster';
     const src = poster ? img(item.poster, 'w342') : img(item.backdrop || item.poster, 'w780');
     const top = h('div.card-top', {}, h('div.logos', {}, cardLogos(item.avail)), item.avail?.status === 'none' ? null : badge(item.avail));
     return h(`div.card${poster ? '.poster' : ''}`, { onclick: () => location.hash = `#/title/${item.type}/${item.id}`, title: item.title },
-      h('div.card-img', {}, src ? h('img', { src, alt: '', loading: 'lazy' }) : h('div.skeleton', { style: { position: 'absolute', inset: 0 } }), top, h('div.card-title', {}, item.title)),
+      h('div.card-img', {}, src ? h('img', { src, alt: '', loading: 'lazy' }) : h('div.skeleton', { style: { position: 'absolute', inset: 0 } }), top, h('div.card-title', {}, item.title), listButton ? listAdd(item) : null),
       h('div.card-meta', {}, h('span', {}, [item.type === 'tv' ? 'TV Show' : 'Movie', item.year].filter(Boolean).join(' · ')), item.rating ? h('span', {}, `★ ${item.rating.toFixed(1)}`) : null));
   }
 
@@ -62,7 +91,8 @@ window.C = (() => {
             h('button.mini', { title: 'Remove from Continue Watching', onclick: e => { e.stopPropagation(); onRemove?.(entry); } }, '✕'))),
         h('div.resume-icon', {}, h('span', {}, '▶')),
         h('div.card-title', {}, entry.title, h('div.card-sub', {}, where)),
-        pct != null ? h('div.progress', {}, h('div', { style: { width: `${entry.episodeDone ? 100 : pct}%` } })) : null),
+        pct != null ? h('div.progress', {}, h('div', { style: { width: `${entry.episodeDone ? 100 : pct}%` } })) : null,
+        listAdd(item)),
       h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, progressText || ''))); // no tracked progress (e.g. Apple TV app) → blank, never "… ago"
   }
 
@@ -205,5 +235,5 @@ window.C = (() => {
     modal({ title: `🌍 Needs VPN · try ${flag(best)} ${countryName(best)}`, body, actions });
   }
 
-  return { logo, badge, card, continueCard, comingCard, row, hero, playTitle, skeletonCards, provider };
+  return { logo, badge, card, listAdd, continueCard, comingCard, row, hero, playTitle, skeletonCards, provider };
 })();

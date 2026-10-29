@@ -47,7 +47,7 @@ Views.mylist = async function mylist(root) {
   }
 
   function listCard(it) {
-    const card = C.card(it, { variant: 'poster' });
+    const card = C.card(it, { variant: 'poster', listButton: false }) // ✕ in the corner instead;
     const remove = h('button.mini.list-remove', { title: 'Remove from My List', onclick: async e => {
       e.stopPropagation();
       await union.watchlist.remove(it.type, it.id);

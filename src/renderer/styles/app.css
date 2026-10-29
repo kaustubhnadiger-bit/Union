@@ -219,6 +219,12 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform .18s var(--ease), background .18s; }
 .mini:hover { background: rgba(70, 70, 74, .95); transform: scale(1.35); }
 .mini:active { transform: scale(1.15); }
+.list-add { position: absolute; right: 10px; bottom: 10px; z-index: 3; opacity: 0; font-size: 17px; font-weight: 600; line-height: 1; transition: opacity .2s, transform .18s var(--ease), background .18s; }
+.card:hover .list-add, .list-add.on { opacity: 1; }
+.list-add.on { background: rgba(255, 255, 255, .92); color: #000; font-size: 14px; }
+.list-add.on:hover { background: #fff; }
+.card.continue .list-add { bottom: 20px; } /* sits above the progress bar */
+.card:hover .card-title { padding-right: 38px; }
 .resume-icon { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; opacity: 0; transition: opacity .2s; pointer-events: none; }
 .resume-icon span { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #000; display: grid; place-items: center; font-size: 19px; padding-left: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
 .card.continue:hover .resume-icon { opacity: 1; }
@@ -244,14 +250,14 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .logo img { width: 100%; height: 100%; }
 .logo.text { display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 800; }
 .badge { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); white-space: nowrap; }
-.badge.available { background: rgba(10, 40, 18, .78); color: #4be37a; }
+.badge.in-use { background: rgba(48, 209, 88, .16); color: #30d158; }
+:root[data-theme="light"] .badge.in-use { color: #1c8a3c; }
 .badge.vpn { background: rgba(6, 32, 46, .8); color: #8fe0ff; }
 .badge.other, .badge.none { background: rgba(28, 28, 30, .8); color: #e5e5ea; }
 .badge.rent { background: rgba(46, 38, 0, .8); color: #ffe066; }
 .badge.live { background: var(--live); color: #fff; }
 .badge.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: pulse 1.4s infinite; }
 .badge.demo { background: var(--warn); color: #000; }
-:root[data-theme="light"] .page-badges .badge.available { color: #1c8a3c; background: rgba(48,209,88,.16); }
 :root[data-theme="light"] .page-badges .badge.vpn { color: #0a7ea8; background: rgba(100,210,255,.2); }
 :root[data-theme="light"] .page-badges .badge.other, :root[data-theme="light"] .page-badges .badge.none { color: #48484a; background: rgba(142,142,147,.18); }
 
@@ -423,6 +429,22 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .credit-text { color: var(--text-2); display: flex; flex-direction: column; gap: 2px; }
 .credit-ours { color: var(--text); }
 @media (max-width: 1100px) { .credit { grid-template-columns: 1fr; gap: 4px; } }
+/* Small windows (down to the 980px minimum): tighten the top bar so the VPN country pill and ⚙︎ still fit. */
+.narrow-only { display: none; }
+@media (max-width: 1240px) {
+  .nav { gap: 10px; }
+  .brand-name { display: none; }
+  .tab { padding: 6px 9px; font-size: 13px; }
+  .search input { width: 160px; }
+  .search input:focus { width: 220px; }
+  .region-pill .pill-name { display: none; }
+}
+@media (min-width: 1241px) { .region-pill .pill-code { display: none; } }
+@media (max-width: 1100px) {
+  .wide-only, .region-pill .pill-code { display: none; }
+  .narrow-only { display: inline; }
+  .search input { width: 140px; }
+}
 @media (max-width: 1100px) {
   .set-layout { grid-template-columns: 1fr; }
   .set-nav { position: static; flex-direction: row; flex-wrap: wrap; }
@@ -451,6 +473,4 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 @media (max-width: 1100px) {
   :root { --gutter: 28px; }
   .detail-body { grid-template-columns: 1fr; }
-  .search input { width: 160px; }
-  .tab { padding: 6px 10px; }
 }

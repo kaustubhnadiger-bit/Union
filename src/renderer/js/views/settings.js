@@ -109,7 +109,7 @@ Views.settings = async function settingsView(root) {
     const tile = (which, title, sub, body) => h(`div.order-tile${mode === which ? '.on' : ''}`, {},
       h('div.order-head', {},
         h('div', {}, h('b', {}, title), h('div.order-sub', {}, sub)),
-        mode === which ? h('span.badge.available', {}, '✓ In use') : h('button.btn.btn-glass.btn-sm', { onclick: () => useMode(which) }, 'Use this')),
+        mode === which ? h('span.badge.in-use', {}, '✓ In use') : h('button.btn.btn-glass.btn-sm', { onclick: () => useMode(which) }, 'Use this')),
       body);
     const recList = h('ol.order-list', {}, orderInfo.recommended.map((r, i) => h('li.order-row', {},
       h('span.order-num', {}, i + 1), C.logo(r.key), h('div.grow', {}, h('b', {}, C.provider(r.key)?.name), h('small', {}, r.reason)))));

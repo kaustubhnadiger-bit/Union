@@ -21,7 +21,7 @@ window.App = (() => {
     const detected = state.region?.country;
     const c = vpnState?.on ? vpnState.country : detected;
     const show = Boolean(vpnState?.on || (detected && home && detected !== home));
-    pill.textContent = c ? `${flag(c)} ${countryName(c)}` : '';
+    pill.replaceChildren(...(c ? [flag(c), h('span.pill-name', {}, countryName(c)), h('span.pill-code', {}, c)] : []));
     pill.title = c ? `You appear to be in ${countryName(c)}${state.region?.city ? ` (${state.region.city})` : ''}. Click to re-check.` : '';
     pill.setAttribute('aria-hidden', String(!show));
     document.getElementById('vpnGroup').classList.toggle('show-country', show);
@@ -70,6 +70,8 @@ window.App = (() => {
     markTab(hash);
     document.getElementById('settingsBtn').classList.toggle('active', name === 'settings');
     if (name !== 'settings') lastPage = hash;
+    // Leaving search (but not to a title opened from it) empties the box, so it never shows a stale query.
+    if (name !== 'search' && name !== 'title') document.getElementById('searchInput').value = '';
     window.scrollTo(0, 0);
     try {
       if (name === 'home') await Views.home(view);
@@ -117,8 +119,8 @@ window.App = (() => {
       case 'logged-in': toast(`Signed in to ${name} ✓`); break;
       case 'finished-title': toast(`You finished ${evt.title}. Removed from Continue Watching.`, { ms: 5000 }); break;
       case 'profile-needed': toast(evt.wanted
-        ? `No ${name} profile called “${evt.wanted}”. Pick yours on screen, then fix it in Settings → Your services.`
-        : `Pick your ${name} profile on screen. Set it in Settings → Your services and it'll be picked automatically next time.`, { ms: 8000 }); break;
+        ? `No ${name} profile called “${evt.wanted}”. Pick yours on screen, then fix it in Settings → Services.`
+        : `Pick your ${name} profile on screen. Set it in Settings → Services and it'll be picked automatically next time.`, { ms: 8000 }); break;
       case 'playing': toast(`Playing on ${name}. Esc or ✕ brings you back.`, { ms: 3000 }); break;
       case 'timeout': toast(`${name} didn't start by itself. Press Play on the page; you're still in Union.`, { ms: 7000 }); break;
       case 'error': {

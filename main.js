@@ -124,7 +124,13 @@ handle('title:ratings', (type, id) => ratings.forTitle(type, id));
 // My List: saved titles, returned with today's availability so the tab can group them.
 handle('watchlist:list', async () => region.annotate(watchlist.list()));
 handle('watchlist:has', (type, id) => watchlist.has(type, id));
-handle('watchlist:add', item => { const l = watchlist.add(item); send('watchlist:changed', l); return l; });
+handle('watchlist:add', async item => {
+  // Cards like Continue Watching don't carry genres/year; fetch them so My List can group by genre.
+  if (!item.genreIds?.length || !item.year || !item.poster) {
+    try { const d = await tmdb.details(item.type, item.id); item = { ...d, ...Object.fromEntries(Object.entries(item).filter(([, v]) => v != null && v !== '' && !(Array.isArray(v) && !v.length))) }; } catch { /* save what we have */ }
+  }
+  const l = watchlist.add(item); send('watchlist:changed', l); return l;
+});
 handle('watchlist:remove', (type, id) => { const l = watchlist.remove(type, id); send('watchlist:changed', l); return l; });
 handle('play:order', () => ({ recommended: play.RECOMMENDED, effective: play.playOrder() }));
 handle('title:season', (id, n) => tmdb.season(id, n));
@@ -179,7 +185,8 @@ handle('play:title', async req => {
 });
 handle('play:live', async event => {
   const here = region.currentRegion();
-  const w = event.watch.find(x => x.country === here) || event.watch.find(x => x.service === 'fancode');
+  const w = event.watch?.find(x => x.country === here) || event.watch?.find(x => x.service === 'fancode');
+  if (!w) return { ok: false, reason: 'no-stream' };
   if (!settings.get().myServices.includes(w.service)) return { ok: false, reason: 'not-mine', service: w.service };
   player.open({ service: w.service, url: w.url, title: `${event.title} ${event.session}`, mode: 'live', autoSkip: false });
   return { ok: true, service: w.service, url: w.url };
