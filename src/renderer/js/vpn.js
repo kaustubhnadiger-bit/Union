@@ -65,7 +65,7 @@ window.V = (() => {
         h('button.btn.btn-glass.btn-sm', { onclick: () => { closePop(); App.openSettings('region'); } }, st.hasCredentials ? 'NordVPN login…' : 'Add NordVPN login…'),
         h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')));
     const r = document.getElementById('vpnGear').getBoundingClientRect();
-    pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 342, r.right - 330))}px`;
+    pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 392, r.right - 380))}px`;
   }
   const gear = document.getElementById('vpnGear');
   function openPop() { renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
