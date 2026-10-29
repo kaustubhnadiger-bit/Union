@@ -13,10 +13,7 @@ module.exports = function prime(c) {
 
   // "Who's watching?"
   if (/who.?s watching/i.test(page)) {
-    const want = (params.profile || '').toLowerCase();
-    const opts = qa('[data-testid*="profile"] a, [data-testid*="profile"] button, a[href*="profile"], button[aria-label]').filter(visible);
-    const pick = opts.find(o => text(o).toLowerCase() === want) || opts.find(o => text(o).toLowerCase().includes(want)) || opts[0];
-    if (pick && tries('profile', 4)) click(pick);
+    c.pickProfile(qa('[data-testid*="profile"] a, [data-testid*="profile"] button, a[href*="profile"], [role="button"], button'));
     return {};
   }
 

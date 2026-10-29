@@ -1,8 +1,9 @@
 Views.browse = async function browse(root, type = 'all') {
   const { h } = U;
   const titles = { all: 'Browse', movie: 'Movies', tv: 'TV Shows', kids: 'Kids & Cartoons', doc: 'Documentaries' };
-  if (type !== 'all' && F.current().type !== type) F.setType(type);
-  const filters = F.current();
+  // A tab (Movies/TV/Kids/Docs) sets the type for this page only; it must not leak into
+  // your saved filters (it used to, so a visit to Kids turned later searches into kids-only).
+  const filters = type === 'all' ? F.current() : { ...F.current(), type };
 
   const grid = h('div.grid', {}, C.skeletonCards(18, true));
   root.replaceChildren(h('div.page', {},

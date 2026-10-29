@@ -23,14 +23,19 @@ module.exports = function netflix(c) {
   // 3. "Who's watching?" → pick the profile from Settings (fallback: first profile).
   const profiles = qa('[data-uia="profile-link"], .profile-link, .list-profiles a');
   if (profiles.length && /who.?s watching/i.test(bodyText())) {
-    const want = (params.profile || '').trim().toLowerCase();
-    const match = profiles.find(p => text(p).toLowerCase() === want) || profiles.find(p => text(p).toLowerCase().includes(want)) || profiles[0];
-    if (tries('profile', 4)) click(match);
+    c.pickProfile(profiles);
     return {};
   }
 
-  // 4. On the player: auto-skip intro/recap/"previously on".
+  // 4. On the player: auto-skip intro/recap/"previously on", and note which episode is on.
   if (path.startsWith('/watch')) {
+    // Title bar (visible while controls show): <div data-uia="video-title"><h4>House</h4><span>S2:E3</span><span>Humpty Dumpty</span></div>
+    const vt = q('[data-uia="video-title"]');
+    if (vt && !c.state.nowPlaying) {
+      const parts = [...vt.querySelectorAll('span')].map(s => text(s)).filter(Boolean);
+      const ep = c.parseEpisode(parts.join(' ')) || c.parseEpisode(text(vt));
+      if (ep) c.state.nowPlaying = { ...ep, name: parts.find(p => !/^S\d+\s*:?\s*E\d+$/i.test(p)) || ep.name };
+    }
     if (params.autoSkip) {
       for (const uia of ['player-skip-intro', 'player-skip-recap', 'player-skip-preplay']) {
         const b = q(`[data-uia="${uia}"]`);

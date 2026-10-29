@@ -89,6 +89,10 @@ async function matches(item, f) {
   return true;
 }
 
+// Only titles you can actually stream somewhere (on any service, yours or not, here or abroad).
+// Drops "not streaming anywhere" and "rent/buy only". Unknown availability (lookup failed) is kept.
+const streamable = c => !c.avail || !['none', 'rent'].includes(c.avail.status);
+
 async function applyFilters(items, filters) {
   const f = { ...DEFAULT_FILTERS, ...filters };
   const keep = await Promise.all(items.map(i => matches(i, f)));
@@ -111,15 +115,13 @@ async function browse(filters, page = 1) {
     if (f.type === 'doc') params.with_genres = '99';
     else if (f.type === 'kids') params.with_genres = kind === 'tv' ? '10762|10751' : '10751';
     else if (f.genres.length) params.with_genres = [...new Set(f.genres.flatMap(n => map[n]?.[kind] || []))].join('|');
-    for (const r of (poolForQuery || f.vpn === 'novpn') ? regions : [null]) {
-      const p = { ...params, page };
-      if (r) {
-        p.watch_region = r;
-        p.with_watch_monetization_types = 'flatrate|free|ads';
-        const ids = poolForQuery ? providerIds(poolForQuery) : '';
-        if (ids) p.with_watch_providers = ids;
-      }
-      requests.push(tmdb.discover(kind, p).then(d => d.results).catch(() => []));
+    // Always ask for titles that are streaming (subscription/free/ads) in the region, so the
+    // "streaming only" rule doesn't throw most results away (e.g. movies still in cinemas).
+    for (const r of regions) {
+      const p = { ...params, watch_region: r, with_watch_monetization_types: 'flatrate|free|ads' };
+      const ids = poolForQuery ? providerIds(poolForQuery) : '';
+      if (ids) p.with_watch_providers = ids;
+      for (const pg of [page, page + 1]) requests.push(tmdb.discover(kind, { ...p, page: pg }).then(d => d.results).catch(() => []));
     }
   }
   const seen = new Set();
@@ -127,16 +129,16 @@ async function browse(filters, page = 1) {
     .filter(c => { const k = `${c.type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => b.popularity - a.popularity);
   const annotated = await region.annotate(merged);
-  return applyFilters(annotated, f);
+  return applyFilters(annotated.filter(streamable), f);
 }
 
 async function search(query, filters) {
   const results = await tmdb.search(query);
   const annotated = await region.annotate(results.slice(0, 20));
-  // Watchable first (here, then via VPN), then the rest; hide posterless titles nobody streams.
-  const rank = { available: 0, vpn: 1, other: 2, rent: 3, none: 4 };
+  // Watchable first (here, then via VPN), then on other services; nothing that isn't streaming.
+  const rank = { available: 0, vpn: 1, other: 2 };
   const useful = annotated
-    .filter(i => i.poster || (i.avail && i.avail.status !== 'none'))
+    .filter(streamable)
     .map((i, idx) => ({ i, idx }))
     .sort((a, b) => (rank[a.i.avail?.status] ?? 5) - (rank[b.i.avail?.status] ?? 5) || a.idx - b.idx)
     .map(x => x.i);
@@ -169,7 +171,7 @@ async function row(id) {
   let cards;
   switch (id) {
     case 'featured': cards = await cardsFor(FEATURED); break;
-    case 'trending': cards = (await tmdb.trending()).slice(0, 20); break;
+    case 'trending': cards = (await tmdb.trending(2)).slice(0, 40); break; // extra, since cinema-only titles get filtered out
     case 'mine': cards = await popularOn(mine().filter(k => byKey[k]?.tmdbIds.length)); break;
     case 'vpn': {
       const picks = await cardsFor(VPN_PICKS);
@@ -184,7 +186,7 @@ async function row(id) {
       if (byKey[id]) cards = await popularOn([id]);
       else throw new Error(`Unknown row ${id}`);
   }
-  return region.annotate(cards);
+  return (await region.annotate(cards)).filter(streamable).slice(0, 20);
 }
 
 async function filterOptions() {

@@ -1,3 +1,4 @@
+// Settings, laid out like macOS System Settings: a section list on the left, grouped cards on the right.
 Views.settings = async function settingsView(root) {
   const { h, toast, flag, countryName, state } = U;
   const s = await union.settings.get();
@@ -5,123 +6,242 @@ Views.settings = async function settingsView(root) {
   const save = async patch => { const next = await union.settings.set(patch); U.set({ settings: next }); return next; };
   const COUNTRIES = ['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'SG', 'AE', 'NL'];
 
-  // ---- playback engine ----
-  const engineBox = h('div');
-  const renderEngine = async () => {
-    const e = await union.engine.status();
-    const comps = Object.entries(e.status || {});
-    engineBox.replaceChildren(
-      h('div.status-line', {}, h(`span.status-dot.${e.ready ? 'ok' : e.error ? 'bad' : ''}`), e.ready ? 'Widevine ready' : e.error ? `Not ready: ${e.error}` : 'Starting… (first launch downloads the Widevine CDM)'),
-      ...comps.map(([k, v]) => h('div', { style: { color: 'var(--text-2)', fontSize: '12.5px' } }, `${v.title || k}: ${v.status}${v.version ? ` · v${v.version}` : ''}`)));
-  };
-  renderEngine();
+  // ---------- small building blocks ----------
+  // One row of a grouped card: label (+ hint) on the left, control(s) on the right.
+  const row = (label, hint, ...controls) => h('div.set-row', {},
+    h('div.set-label', {}, label, hint ? h('small', {}, hint) : null),
+    h('div.set-control', {}, ...controls));
+  const toggle = (checked, onChange) => h('label.switch', {}, h('input', { type: 'checkbox', checked, onchange: e => onChange(e.target.checked) }), h('span'));
+  const seg = (opts, value, onPick) => h('div.seg', {}, opts.map(([v, l]) => h(`button${v === value ? '.on' : ''}`, {
+    onclick: e => { [...e.currentTarget.parentNode.children].forEach(b => b.classList.remove('on')); e.currentTarget.classList.add('on'); onPick(v); },
+  }, l)));
+  const section = (id, title, intro, ...cards) => h('section.set-section', { id: `set-${id}` },
+    h('h2.set-title', {}, title), intro ? h('p.set-intro', {}, intro) : null, ...cards);
+  const card = (...rows) => h('div.set-card', {}, ...rows);
 
-  // ---- TMDB ----
-  const tokenInput = h('input.input', { type: 'password', placeholder: s.hasToken ? `Saved (${s.tokenPreview}). Paste a new one to replace` : 'Paste your TMDB Read Access Token (eyJ…)' });
-  const tmdbStatus = h('div.status-line', {}, h('span.status-dot'), 'Not tested');
-  const testTmdb = async () => {
-    try { await union.settings.testTmdb(); tmdbStatus.replaceChildren(h('span.status-dot.ok'), 'Connected to TMDB'); }
-    catch (e) { tmdbStatus.replaceChildren(h('span.status-dot.bad'), e.message); }
-  };
-
-  // ---- services ----
+  // ---------- Services ----------
   const signinLabel = {};
   union.services.status().then(st => {
     for (const [k, v] of Object.entries(st)) {
       const el = signinLabel[k];
-      if (el) el.textContent = v === true ? '✓ Signed in' : v === false ? 'Not signed in' : 'Not checked yet';
-      if (el) el.style.color = v === true ? 'var(--ok)' : 'var(--text-3)';
+      if (!el) continue;
+      el.textContent = v === true ? '✓ Signed in' : v === false ? 'Not signed in' : 'Not checked yet';
+      el.style.color = v === true ? 'var(--ok)' : 'var(--text-3)';
     }
   }).catch(() => {});
-  const svcList = h('div.svc-list', {}, state.providers.map(p => h('div.svc', {}, C.logo(p.key),
-    h('span.grow', {}, p.name, h('br'), signinLabel[p.key] = h('small', { style: { fontSize: '11.5px', color: 'var(--text-3)' } }, '…')),
-    h('button.btn.btn-glass.btn-sm', { onclick: () => union.services.login(p.key) }, 'Log in'),
-    h('label.switch', {}, h('input', { type: 'checkbox', checked: s.myServices.includes(p.key), onchange: async e => {
-      const cur = new Set(U.state.settings.myServices);
-      e.target.checked ? cur.add(p.key) : cur.delete(p.key);
-      await save({ myServices: [...cur] }); toast('My services updated');
-    } }), h('span')))));
+  const PROFILE_SERVICES = ['netflix', 'prime', 'hotstar']; // services with a "Who's watching?" screen
+  const profileInput = key => [
+    h('input.input.profile-input', {
+      value: s.profiles?.[key] || '', placeholder: 'Profile', list: `profiles-${key}`,
+      title: 'Picked automatically on “Who’s watching?”. Leave empty to choose yourself.',
+      onchange: async e => {
+        const profiles = { ...U.state.settings.profiles, [key]: e.target.value.trim() };
+        await save({ profiles });
+        toast(`${C.provider(key)?.name} profile ${profiles[key] ? `set to “${profiles[key]}”` : 'cleared: you’ll choose it'}`);
+      },
+    }),
+    h('datalist', { id: `profiles-${key}` }, (s.knownProfiles?.[key] || []).map(n => h('option', { value: n }))),
+  ];
+  const servicesCard = card(...state.providers.map(p => h('div.set-row.svc-row', {},
+    h('div.set-label.with-logo', {}, C.logo(p.key), h('div', {}, p.name, signinLabel[p.key] = h('small', {}, '…'))),
+    h('div.set-control', {},
+      PROFILE_SERVICES.includes(p.key) ? profileInput(p.key) : h('span.no-profile', {}, 'No profiles'),
+      h('button.btn.btn-glass.btn-sm', { onclick: () => union.services.login(p.key) }, 'Log in'),
+      toggle(s.myServices.includes(p.key), async on => {
+        const cur = new Set(U.state.settings.myServices);
+        on ? cur.add(p.key) : cur.delete(p.key);
+        await save({ myServices: [...cur] });
+        toast(`${p.name} ${on ? 'added to' : 'removed from'} your services`);
+      })))));
 
-  // ---- VPN ----
-  const vpnStatus = h('div');
-  const renderVpn = async force => {
+  // ---------- Play order ----------
+  const orderInfo = await union.play.order().catch(() => ({ recommended: [], effective: [] }));
+  const recKeys = orderInfo.recommended.map(r => r.key);
+  let mode = s.playOrderMode === 'custom' ? 'custom' : 'recommended';
+  let custom = [...(s.playOrder || []).filter(k => recKeys.includes(k)), ...recKeys.filter(k => !(s.playOrder || []).includes(k))];
+  const orderBox = h('div.order-tiles');
+  const useMode = async (which, msg = true) => {
+    mode = which;
+    await save({ playOrderMode: which, ...(which === 'custom' ? { playOrder: custom } : {}) });
+    if (msg) toast(which === 'custom' ? 'Play uses your order' : 'Play uses the recommended order', { ms: 2000 });
+    renderOrder();
+  };
+
+  // Drag to reorder (pointer-based: the row follows the pointer, the others slide out of the way).
+  function sortable(list, onDrop) {
+    list.addEventListener('pointerdown', e => {
+      const item = e.target.closest('.drag-row');
+      if (!item || e.button !== 0) return;
+      e.preventDefault();
+      const rows = [...list.children];
+      const from = rows.indexOf(item);
+      const step = item.offsetHeight + parseFloat(getComputedStyle(list).rowGap || 6);
+      const startY = e.clientY;
+      let to = from;
+      item.setPointerCapture(e.pointerId);
+      item.classList.add('lifting');
+      list.classList.add('sorting');
+      const onMove = ev => {
+        const dy = ev.clientY - startY;
+        item.style.transform = `translateY(${dy}px) scale(1.02)`;
+        to = Math.max(0, Math.min(rows.length - 1, from + Math.round(dy / step)));
+        rows.forEach((r, i) => {
+          if (r === item) return;
+          const shift = from < to && i > from && i <= to ? -step : from > to && i < from && i >= to ? step : 0;
+          r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+      };
+      const onUp = () => {
+        item.removeEventListener('pointermove', onMove);
+        item.removeEventListener('pointerup', onUp);
+        item.removeEventListener('pointercancel', onUp);
+        list.classList.remove('sorting');
+        rows.forEach(r => { r.style.transform = ''; r.classList.remove('lifting'); });
+        if (to !== from) onDrop(from, to);
+      };
+      item.addEventListener('pointermove', onMove);
+      item.addEventListener('pointerup', onUp);
+      item.addEventListener('pointercancel', onUp);
+    });
+  }
+
+  function renderOrder() {
+    const tile = (which, title, sub, body) => h(`div.order-tile${mode === which ? '.on' : ''}`, {},
+      h('div.order-head', {},
+        h('div', {}, h('b', {}, title), h('div.order-sub', {}, sub)),
+        mode === which ? h('span.badge.available', {}, '✓ In use') : h('button.btn.btn-glass.btn-sm', { onclick: () => useMode(which) }, 'Use this')),
+      body);
+    const recList = h('ol.order-list', {}, orderInfo.recommended.map((r, i) => h('li.order-row', {},
+      h('span.order-num', {}, i + 1), C.logo(r.key), h('div.grow', {}, h('b', {}, C.provider(r.key)?.name), h('small', {}, r.reason)))));
+    const customList = h('ol.order-list', {}, custom.map((k, i) => h('li.order-row.drag-row', { title: 'Drag to reorder' },
+      h('span.order-num', {}, i + 1), C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name)), h('span.grip', {}, '⠿'))));
+    sortable(customList, (from, to) => {
+      const [k] = custom.splice(from, 1);
+      custom.splice(to, 0, k);
+      useMode('custom', false).then(() => toast(`${C.provider(k)?.name} moved to #${to + 1}. Play uses your order`, { ms: 2200 }));
+    });
+    orderBox.replaceChildren(
+      tile('recommended', '★ Recommended', 'Plays inside The Union first; Apple TV last since it opens Apple’s app.', recList),
+      tile('custom', 'My order', 'Drag the rows. The top one plays first.', customList));
+  }
+  renderOrder();
+
+  // ---------- Playback ----------
+  const engineLine = h('span.status-line', {}, h('span.status-dot'), 'Checking…');
+  union.engine.status().then(e => {
+    const cdm = Object.values(e.status || {})[0];
+    engineLine.replaceChildren(h(`span.status-dot.${e.ready ? 'ok' : e.error ? 'bad' : ''}`),
+      e.ready ? `Widevine ready${cdm?.version ? ` · v${cdm.version}` : ''}` : e.error ? `Not ready: ${e.error}` : 'Starting…');
+  }).catch(() => {});
+
+  // ---------- Region & VPN ----------
+  const whereLine = h('span.status-line', {}, h('span.status-dot'), 'Checking…');
+  const renderWhere = async force => {
     const st = await union.vpn.status(force);
     U.set({ region: st.detected });
-    vpnStatus.replaceChildren(...[h('div.status-line', {}, h(`span.status-dot.${st.detected.country ? 'ok' : 'bad'}`),
-      st.detected.country ? `You appear to be in ${flag(st.detected.country)} ${countryName(st.detected.country)}${st.detected.city ? ` (${st.detected.city})` : ''}${st.away ? ' · away from home' : ''}` : 'Couldn’t detect your country'),
-      st.detected.org ? h('div', { style: { color: 'var(--text-2)', fontSize: '12.5px' } }, `Network: ${st.detected.org}`) : null,
-      st.activeProxy ? h('div.status-line', {}, h('span.status-dot.ok'), `In-app VPN on: ${st.activeProxy}`, h('button.btn.btn-glass.btn-sm', { onclick: async () => { await union.vpn.off(); renderVpn(true); } }, 'Turn off')) : null].filter(Boolean));
+    const c = st.detected.country;
+    whereLine.replaceChildren(h(`span.status-dot.${c ? 'ok' : 'bad'}`),
+      c ? `${flag(c)} ${countryName(c)}${st.detected.city ? ` · ${st.detected.city}` : ''}${st.activeProxy ? ` · via in-app VPN (${st.activeProxy})` : st.away ? ' · away from home' : ''}` : 'Couldn’t detect');
   };
-  renderVpn(false);
-  const proxyRows = h('div');
-  let proxies = s.proxies.map(p => ({ ...p }));
-  const renderProxies = () => proxyRows.replaceChildren(...proxies.map((p, i) => h('div.proxy-row', {},
-    h('select.input', { onchange: e => (p.country = e.target.value) }, COUNTRIES.map(c => h('option', { value: c, selected: c === p.country }, c))),
-    h('input.input', { value: p.url || '', placeholder: 'http://host:port', oninput: e => (p.url = e.target.value) }),
-    h('input.input', { value: p.username || '', placeholder: 'user', oninput: e => (p.username = e.target.value) }),
-    h('input.input', { type: 'password', placeholder: p.hasPassword ? '••••' : 'pass', oninput: e => (p.password = e.target.value) }),
-    h('button.icon-btn', { onclick: () => { proxies.splice(i, 1); renderProxies(); } }, '✕'))),
-    h('div.actions', {}, h('button.btn.btn-glass.btn-sm', { onclick: () => { proxies.push({ country: 'US', url: '' }); renderProxies(); } }, '+ Add proxy'),
-      h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ proxies: proxies.filter(p => p.url) }); toast('Proxies saved'); } }, 'Save proxies'),
-      ...proxies.filter(p => p.url).map(p => h('button.btn.btn-glass.btn-sm', { onclick: async () => { try { await union.vpn.on(p.country); renderVpn(true); } catch (e) { toast(e.message, { error: true }); } } }, `Turn on ${flag(p.country)} ${p.country}`))));
+  renderWhere(false);
+  const proxyRows = h('div.proxy-list');
+  const proxies = s.proxies.map(p => ({ ...p }));
+  const renderProxies = () => proxyRows.replaceChildren(
+    ...proxies.map((p, i) => h('div.proxy-row', {},
+      h('select.input', { onchange: e => (p.country = e.target.value) }, COUNTRIES.map(c => h('option', { value: c, selected: c === p.country }, c))),
+      h('input.input', { value: p.url || '', placeholder: 'http://host:port', oninput: e => (p.url = e.target.value) }),
+      h('input.input', { value: p.username || '', placeholder: 'Username', oninput: e => (p.username = e.target.value) }),
+      h('input.input', { type: 'password', placeholder: p.hasPassword ? '••••' : 'Password', oninput: e => (p.password = e.target.value) }),
+      h('button.icon-btn', { title: 'Remove', onclick: () => { proxies.splice(i, 1); renderProxies(); } }, '✕'))),
+    h('div.actions', {},
+      h('button.btn.btn-glass.btn-sm', { onclick: () => { proxies.push({ country: 'US', url: '' }); renderProxies(); } }, '+ Add proxy'),
+      proxies.length ? h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ proxies: proxies.filter(p => p.url) }); toast('Proxies saved'); } }, 'Save') : null,
+      ...proxies.filter(p => p.url && p.hasPassword !== undefined).map(p => h('button.btn.btn-glass.btn-sm', {
+        onclick: async () => { try { await union.vpn.on(p.country); renderWhere(true); } catch (e) { toast(e.message, { error: true }); } },
+      }, `Turn on ${flag(p.country)} ${p.country}`)),
+      s.activeProxy ? h('button.btn.btn-glass.btn-sm', { onclick: async () => { await union.vpn.off(); renderWhere(true); toast('In-app VPN off'); } }, 'Turn off') : null));
   renderProxies();
 
-  // ---- demo clock ----
+  // ---------- Live sports demo clock ----------
   const toLocalInput = iso => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
   const demoTime = h('input.input', { type: 'datetime-local', value: s.demoMode.time ? toLocalInput(s.demoMode.time) : '' });
   if (!s.demoMode.time) union.live.demoTime().then(t => { demoTime.value = toLocalInput(t); }).catch(() => {});
 
-  const seg = (opts, value, onPick) => h('div.seg', {}, opts.map(([v, l]) => h(`button${v === value ? '.on' : ''}`, { onclick: e => { [...e.target.parentNode.children].forEach(b => b.classList.remove('on')); e.target.classList.add('on'); onPick(v); } }, l)));
+  // ---------- Data & privacy ----------
+  const tokenInput = h('input.input', { type: 'password', placeholder: s.hasToken ? `Saved (${s.tokenPreview})` : 'eyJ…' });
+  const tmdbLine = h('span.status-line', {}, h('span.status-dot'), 'Not tested');
+  const testTmdb = async () => {
+    try { await union.settings.testTmdb(); tmdbLine.replaceChildren(h('span.status-dot.ok'), 'Connected'); }
+    catch (e) { tmdbLine.replaceChildren(h('span.status-dot.bad'), e.message); }
+  };
+  const confirm = (title, body, label, run) => U.modal({ title, body, actions: [{ label: 'Cancel' }, { label, primary: true, onClick: run }] });
+
+  // ---------- page ----------
+  const SECTIONS = [
+    ['services', 'Services'], ['order', 'Play order'], ['playback', 'Playback'], ['region', 'Region & VPN'],
+    ['appearance', 'Appearance'], ['live', 'Live sports'], ['data', 'Data & privacy'], ['about', 'About'],
+  ];
+  const nav = h('nav.set-nav', {}, SECTIONS.map(([id, label]) => h('button.set-nav-item', {
+    'data-target': id, onclick: () => document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+  }, label)));
+
+  const content = h('div.set-content', {},
+    section('services', 'Services', 'Turn on the services you pay for. “Log in” opens each one’s official sign-in page once and the app remembers it. Profile = the name picked on “Who’s watching?”; leave it empty to choose yourself.', servicesCard),
+
+    section('order', 'Play order', 'When a title is on more than one of your services (like House on Netflix and JioHotstar), Play uses the first service in this order that has it. Services you’re signed out of are skipped.', orderBox),
+
+    section('playback', 'Playback', null, card(
+      row('Playback engine', 'castLabs Electron with Google’s Widevine. Netflix & Prime need the signed build.', engineLine),
+      row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
+      row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
+
+    section('region', 'Region & VPN', 'Manual: connect the NordVPN app yourself and The Union notices the new country. In-app: only the player goes through a proxy you add.', card(
+      row('You appear to be in', null, whereLine, h('button.btn.btn-glass.btn-sm', { onclick: () => renderWhere(true) }, 'Check again')),
+      row('Home country', 'Availability is judged against this when no VPN is on.', h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
+      row('VPN mode', null, seg([['manual', 'NordVPN app'], ['proxy', 'In-app proxy'], ['off', 'Off']], s.vpnMode, v => save({ vpnMode: v })), h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN')),
+      h('div.set-row.stacked', {}, h('div.set-label', {}, 'Proxies for in-app mode', h('small', {}, 'HTTP/HTTPS with username & password, or SOCKS5 without.')), proxyRows))),
+
+    section('appearance', 'Appearance', null, card(
+      row('Theme', null, seg([['light', '☀︎ Light'], ['dark', '☾ Dark'], ['system', 'System']], s.theme, async v => { await save({ theme: v }); App.applyTheme(v); })))),
+
+    section('live', 'Live sports', 'Nothing in F1 is live at 1:45 PM on 30 Oct. Demo time pretends it’s during a session so the Live page shows a LIVE event (clearly labelled). Play still opens the real FanCode page.', card(
+      row('Demo time', s.demoMode.enabled ? 'On: “DEMO TIME” shows in the top bar.' : 'Off: real time.', demoTime),
+      row('', null,
+        h('button.btn.btn-glass.btn-sm', { onclick: async () => { demoTime.value = toLocalInput(await union.live.demoTime()); } }, 'Next session +10 min'),
+        h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: true, time: new Date(demoTime.value).toISOString() } }); App.refreshChrome(); toast('Demo time on'); } }, 'Turn on'),
+        h('button.btn.btn-glass.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: false, time: null } }); App.refreshChrome(); toast('Demo time off'); } }, 'Use real time')))),
+
+    section('data', 'Data & privacy', 'Everything is stored on this Mac only. The Union never stores your streaming passwords.', card(
+      row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,
+        h('button.btn.btn-glass.btn-sm', { onclick: async () => { if (tokenInput.value.trim()) { await save({ tmdbToken: tokenInput.value.trim() }); tokenInput.value = ''; } testTmdb(); } }, 'Save & test'), tmdbLine),
+      row('Continue Watching history', 'Forget everything you’ve played in The Union.', h('button.btn.btn-glass.btn-sm', { onclick: () => confirm('Clear Continue Watching?', 'Your progress on the services themselves isn’t affected.', 'Clear', async () => { await union.history.clear(); toast('Watch history cleared'); }) }, 'Clear…')),
+      row('Sign out of all services', 'Clears every login and cookie in the player.', h('button.btn.btn-danger.btn-sm', { onclick: () => confirm('Sign out of all services?', 'You’ll need to log in to each service again.', 'Sign out', async () => { await union.services.signOutAll(); toast('Signed out of all services'); }) }, 'Sign out…')))),
+
+    section('about', 'About The Union', 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.', card(
+      h('div.set-row.stacked', {},
+        h('img.tmdb-logo', { src: 'assets/tmdb.svg', alt: 'TMDB', onerror: e => e.target.remove() }),
+        h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),
+      h('div.set-row.stacked', {}, h('div.set-label', {}, 'Built on the work of'),
+        h('ul.credits', {},
+          h('li', {}, h('b', {}, 'castlabs/electron-releases'), ' (MIT): Electron with Widevine, the playback engine.'),
+          h('li', {}, h('b', {}, 'hmmhmmhm/aka-browser'), ' (MIT): electron-builder + EVS signing setup.'),
+          h('li', {}, h('b', {}, 'Alex313031/StreamDock'), ' (MIT): streaming-site automation and auto-skip approach.'),
+          h('li', {}, h('b', {}, 'Dreamlinerm/Netflix-Prime-Auto-Skip'), ' (GPL-3.0): Netflix button names (re-implemented, no code copied).'),
+          h('li', {}, h('b', {}, 'ferdium/ferdium-app'), ' (Apache-2.0): per-service recipes, persistent sessions, user-agent cleanup.'),
+          h('li', {}, h('b', {}, 'efenow/watcharoo'), ' & ', h('b', {}, 'AlfreMK/watchwhere'), ': TMDB per-country watch providers.'),
+          h('li', {}, h('b', {}, 'Electronic-Mango/simple-justwatch-python-api'), ' (MIT): JustWatch GraphQL queries, ported to JavaScript.'),
+          h('li', {}, h('b', {}, 'jolpica/jolpica-f1'), ' (Apache-2.0): Formula 1 schedule.'),
+          h('li', {}, 'Full list with licenses: CREDITS.md'))))));
 
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only. Passwords for streaming services are never stored by The Union.'))),
-    h('div.settings', {},
-      h('section.panel', {}, h('h3', {}, 'Playback engine'), h('p.help', {}, 'castLabs Electron with Google’s Widevine CDM. Netflix and Prime Video only play in the signed build (npm run dist).'), engineBox),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only.'))),
+    h('div.set-layout', {}, nav, content)));
 
-      h('section.panel', {}, h('h3', {}, 'Your services'), h('p.help', {}, 'Switch on the ones you subscribe to. “Log in” opens the official sign-in page once; the app remembers it.'), svcList,
-        h('div.field', { style: { marginTop: '14px' } }, h('label', {}, 'Netflix profile to pick automatically'),
-          h('input.input', { value: s.netflixProfile, onchange: async e => { await save({ netflixProfile: e.target.value.trim() }); toast('Profile saved'); } })),
-        h('div.toggle-row', {}, h('span', {}, 'Play Apple TV titles in Apple’s TV app', h('br'), h('small', { style: { color: 'var(--text-2)', fontSize: '12px' } }, 'Apple’s key server refuses to license the in-app player (error -1002), so Apple TV plays in Apple’s app.')),
-          h('label.switch', {}, h('input', { type: 'checkbox', checked: s.appleTvInTvApp, onchange: e => save({ appleTvInTvApp: e.target.checked }) }), h('span'))),
-        h('div.toggle-row', {}, h('span', {}, 'Auto-skip intros and recaps'), h('label.switch', {}, h('input', { type: 'checkbox', checked: s.autoSkip, onchange: e => save({ autoSkip: e.target.checked }) }), h('span'))),
-        h('button.btn.btn-glass.btn-sm', { style: { marginRight: '8px' }, onclick: () => U.modal({ title: 'Clear Continue Watching?', body: 'This forgets every title you’ve played in The Union. Your progress on the services themselves isn’t affected.', actions: [{ label: 'Cancel' }, { label: 'Clear', primary: true, onClick: async () => { await union.history.clear(); toast('Continue Watching cleared'); } }] }) }, 'Clear watch history'),
-        h('button.btn.btn-danger.btn-sm', { onclick: () => U.modal({ title: 'Sign out of all services?', body: 'This clears every login and cookie in the player.', actions: [{ label: 'Cancel' }, { label: 'Sign out', primary: true, onClick: async () => { await union.services.signOutAll(); toast('Signed out of all services'); } }] }) }, 'Sign out of all services')),
-
-      h('section.panel', {}, h('h3', {}, 'Region & VPN'), h('p.help', {}, 'Manual: connect the NordVPN app yourself; The Union notices the new country. In-app: only the player goes through a proxy you add below (HTTP/HTTPS proxies with username/password, or SOCKS5 without).'),
-        h('div.field', {}, h('label', {}, 'Home country'), h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
-        h('div.field', {}, h('label', {}, 'VPN mode'), seg([['manual', 'Manual (NordVPN app)'], ['proxy', 'In-app proxy'], ['off', 'Off']], s.vpnMode, v => save({ vpnMode: v }))),
-        vpnStatus,
-        h('div.actions', { style: { margin: '10px 0 16px' } }, h('button.btn.btn-glass.btn-sm', { onclick: () => renderVpn(true) }, 'Check my country'), h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN')),
-        h('div.field', {}, h('label', {}, 'Proxies (in-app mode)'), proxyRows)),
-
-      h('section.panel', {}, h('h3', {}, 'Appearance'), h('p.help', {}, 'Light, dark, or follow macOS.'),
-        seg([['light', '☀︎ Light'], ['dark', '☾ Dark'], ['system', 'System']], s.theme, async v => { await save({ theme: v }); App.applyTheme(v); })),
-
-      h('section.panel', {}, h('h3', {}, 'Demo mode: simulate time'), h('p.help', {}, 'Nothing in F1 is live at 1:45 PM on 30 Oct. Turn this on to pretend it’s during a session, so the Live section shows a LIVE event. Play still opens the real FanCode page. A “DEMO TIME” label shows while it’s on.'),
-        h('div.field', {}, h('label', {}, 'Simulated time (your Mac’s clock zone)'), demoTime),
-        h('div.actions', {},
-          h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: true, time: new Date(demoTime.value).toISOString() } }); App.refreshChrome(); toast('Demo time on'); } }, 'Turn on demo time'),
-          h('button.btn.btn-glass.btn-sm', { onclick: async () => { const t = await union.live.demoTime(); demoTime.value = toLocalInput(t); } }, 'Next session +10 min'),
-          h('button.btn.btn-glass.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: false, time: null } }); App.refreshChrome(); toast('Demo time off'); } }, 'Use real time'))),
-
-      h('section.panel', {}, h('h3', {}, 'TMDB data'), h('p.help', {}, 'Posters, descriptions, episodes and where-to-watch come from TMDB. Your token stays on this Mac.'),
-        h('div.field', {}, h('label', {}, 'API Read Access Token'), tokenInput),
-        h('div.actions', {}, h('button.btn.btn-primary.btn-sm', { onclick: async () => { if (tokenInput.value.trim()) { await save({ tmdbToken: tokenInput.value.trim() }); tokenInput.value = ''; } testTmdb(); } }, 'Save & test'), h('button.btn.btn-glass.btn-sm', { onclick: testTmdb }, 'Test connection')),
-        tmdbStatus),
-
-      h('section.panel', { style: { gridColumn: '1 / -1' } }, h('h3', {}, 'About The Union'),
-        h('p.help', {}, 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.'),
-        h('img.tmdb-logo', { src: 'assets/tmdb.svg', alt: 'TMDB', onerror: e => e.target.remove() }),
-        h('p', { style: { fontSize: '13px' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.'),
-        h('h4', {}, 'Built on the work of'),
-        h('ul.credits', {},
-          h('li', {}, h('b', {}, 'castlabs/electron-releases'), ' (MIT): Electron with Widevine CDM, the playback engine.'),
-          h('li', {}, h('b', {}, 'hmmhmmhm/aka-browser'), ' (MIT): electron-builder + EVS VMP signing setup.'),
-          h('li', {}, h('b', {}, 'Alex313031/StreamDock'), ' (MIT): streaming-site automation and auto-skip approach.'),
-          h('li', {}, h('b', {}, 'Dreamlinerm/Netflix-Prime-Auto-Skip'), ' (GPL-3.0): Netflix data-uia button knowledge (re-implemented, no code copied).'),
-          h('li', {}, h('b', {}, 'ferdium/ferdium-app'), ' (Apache-2.0): per-service “recipes”, persistent sessions, user-agent cleanup.'),
-          h('li', {}, h('b', {}, 'efenow/watcharoo'), ' and ', h('b', {}, 'AlfreMK/watchwhere'), ' (MIT): TMDB per-country watch providers.'),
-          h('li', {}, h('b', {}, 'Electronic-Mango/simple-justwatch-python-api'), ' (MIT): JustWatch private GraphQL queries, ported to JavaScript.'),
-          h('li', {}, h('b', {}, 'jolpica/jolpica-f1'), ' (Apache-2.0): Formula 1 schedule API.'),
-          h('li', {}, 'Full list with licenses: CREDITS.md'))))));
+  // Highlight the section you're looking at in the left list.
+  const spy = new IntersectionObserver(entries => {
+    for (const en of entries) if (en.isIntersecting) {
+      nav.querySelectorAll('.set-nav-item').forEach(b => b.classList.toggle('on', b.dataset.target === en.target.id.replace('set-', '')));
+    }
+  }, { rootMargin: '-30% 0px -60% 0px' });
+  content.querySelectorAll('.set-section').forEach(sec => spy.observe(sec));
 };

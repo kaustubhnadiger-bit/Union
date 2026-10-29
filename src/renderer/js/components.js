@@ -61,6 +61,20 @@ window.C = (() => {
       h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, U.ago(entry.playedAt))));
   }
 
+  // Coming Soon card: just the date and where (the countdown lives on the details page).
+  function comingCard(item) {
+    const l = item.launch;
+    const date = new Date(`${l.date}T00:00:00+05:30`);
+    const dateText = date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(date.getFullYear() !== new Date().getFullYear() ? { year: 'numeric' } : {}) });
+    const src = img(item.backdrop || item.poster, 'w780');
+    const where = l.service ? logo(l.service) : h('span.where-chip', {}, l.kind === 'cinema' ? '🎬 Cinemas' : item.type === 'tv' && l.where ? l.where : 'Streaming · TBA');
+    return h('div.card.coming', { onclick: () => location.hash = `#/title/${item.type}/${item.id}`, title: `${item.title}: ${l.label}, ${dateText}` },
+      h('div.card-img', {}, src ? h('img', { src, alt: '', loading: 'lazy' }) : null,
+        h('div.card-top', {}, h('div.logos', {}, where), h('span.badge.soon', {}, dateText)),
+        h('div.card-title', {}, item.title, h('div.card-sub', {}, l.label))),
+      h('div.card-meta', {}, h('span', {}, l.service ? (provider(l.service)?.name || l.where) : (l.where || 'Streaming · TBA')), h('span', {}, item.type === 'tv' ? 'TV' : 'Movie')));
+  }
+
   function skeletonCards(n = 6, poster = false) {
     return Array.from({ length: n }, () => h(`div.card${poster ? '.poster' : ''}`, {}, h('div.card-img.skeleton')));
   }
@@ -175,5 +189,5 @@ window.C = (() => {
     modal({ title: `🌍 Needs VPN · try ${flag(best)} ${countryName(best)}`, body, actions });
   }
 
-  return { logo, badge, card, continueCard, row, hero, playTitle, skeletonCards, provider };
+  return { logo, badge, card, continueCard, comingCard, row, hero, playTitle, skeletonCards, provider };
 })();

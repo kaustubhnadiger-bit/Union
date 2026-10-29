@@ -90,7 +90,53 @@ module.exports = function unionRuntime(params, recipe) {
     if (reason) report('veil', { reason });
   }
 
-  const ctx = { params, state, report, once, tries, navTries, press, q, qa, visible, text, label, byText, click, bodyText, video, isPlaying, lift, location: window.location };
+  // Reads "S2:E3", "Season 1, Ep. 3", "Season 1 Episode 1"… → { season, episode, name }.
+  const parseEpisode = (textIn) => {
+    const t = (textIn || '').replace(/\s+/g, ' ');
+    const m = t.match(/\bS(?:eason)?\s*(\d{1,2})\s*[:,·.\-]?\s*E(?:p(?:isode)?\.?)?\s*(\d{1,3})\b\s*[:·\-–]?\s*(.*)/i) ||
+              t.match(/\bSeason\s*(\d{1,2})\D{1,12}Episode\s*(\d{1,3})\b\s*[:·\-–]?\s*(.*)/i);
+    if (!m) return null;
+    let name = (m[3] || '').split(/\s[|–-]\s|\n/)[0].trim().slice(0, 80);
+    if (/^(netflix|prime video|amazon|jiohotstar|hotstar|disney\+?( hotstar)?|apple tv\+?|watch( now)?)$/i.test(name)) name = ''; // page-title suffixes, not episode names
+    return { season: Number(m[1]), episode: Number(m[2]), name: name || null };
+  };
+  // After playback starts, find out which episode the service actually chose (for Continue Watching).
+  const detectNowPlaying = () => {
+    if (state.npDone || params.tmdb?.type !== 'tv' || !state.playingSince) return;
+    const since = Date.now() - state.playingSince;
+    const found = state.nowPlaying || parseEpisode(document.title) ||
+      parseEpisode(q('meta[property="og:title"]')?.content) ||
+      parseEpisode(qa('[class*="title" i], [data-testid*="title" i], h1, h2, h3, h4').filter(visible).map(text).join(' | '));
+    if (found) { state.npDone = true; report('nowplaying', found); return; }
+    // Controls (and the episode title) only show after mouse movement: nudge at ~3s, 9s, 15s.
+    const slot = Math.floor(since / 6000);
+    if (since > 2500 && slot < 3 && state.lastHoverSlot !== slot) {
+      state.lastHoverSlot = slot;
+      report('hover', { x: Math.round(innerWidth / 2 + (slot % 2 ? 40 : -40)), y: Math.round(innerHeight / 2) });
+    }
+    if (since > 20000) state.npDone = true; // give up quietly
+  };
+
+  // "Who's watching?" — pick the profile set in Settings for this service. Never guesses:
+  // with no name set (or no match) it clicks nothing and asks the user. Never touches
+  // add/new/create/edit/manage tiles (picking "Add profile" once created a new JioHotstar user).
+  const NOT_A_PROFILE = /\b(add|new|create|edit|manage|delete|remove|settings|account|sign ?out|log ?out|help|switch)\b|\+/i;
+  const pickProfile = (els) => {
+    const options = els.filter(e => visible(e) && !NOT_A_PROFILE.test(label(e)) && text(e) && text(e).length <= 30);
+    const names = [...new Set(options.map(text))];
+    if (names.length) once('profiles:' + names.join('|'), () => report('profiles', { names }));
+    const want = (params.profile || '').trim().toLowerCase();
+    const match = want && (options.find(e => text(e).toLowerCase() === want) || options.find(e => text(e).toLowerCase().startsWith(want)));
+    if (!match) {
+      lift('profile');
+      once('profile-needed', () => report('profile-needed', { names, wanted: params.profile || null }));
+      return false;
+    }
+    if (tries('profile', 3)) press(match);
+    return true;
+  };
+
+  const ctx = { params, state, report, once, tries, navTries, press, parseEpisode, pickProfile, q, qa, visible, text, label, byText, click, bodyText, video, isPlaying, lift, location: window.location };
 
   function tick() {
     try {
@@ -103,6 +149,7 @@ module.exports = function unionRuntime(params, recipe) {
         if (!state.playingSince) state.playingSince = Date.now();
         lift();
         once('playing', () => report('playing', { url: location.href }));
+        detectNowPlaying();
         return;
       }
       // Some players load paused (autoplay rules); nudge them once the video is ready.

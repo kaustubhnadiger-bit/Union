@@ -43,8 +43,12 @@ window.F = (() => {
         h('button.btn.btn-primary', { style: { flex: 1, justifyContent: 'center' }, onclick: apply }, 'Show results')));
   }
 
-  function open() {
+  async function open() {
     draft = JSON.parse(JSON.stringify(current()));
+    // Genre list failed to load at startup (offline blip)? Try again now.
+    if (!state.filterOptions?.genres?.length) {
+      try { set({ filterOptions: await union.catalog.filters() }); } catch { /* still offline: sheet works without genres */ }
+    }
     render();
     sheet().classList.add('on'); scrim().classList.add('on');
   }
@@ -59,7 +63,6 @@ window.F = (() => {
     else location.hash = '#/browse/all';
   }
 
-  function setType(type) { set({ filters: { ...current(), type } }); updateCount(); }
 
   function chips() {
     const f = current();
@@ -73,5 +76,5 @@ window.F = (() => {
       names.length ? h('button.chip', { onclick: () => { set({ filters: { ...DEFAULT } }); updateCount(); window.dispatchEvent(new HashChangeEvent('hashchange')); } }, 'Clear') : null);
   }
 
-  return { open, close, current, setType, updateCount, chips, DEFAULT };
+  return { open, close, current, updateCount, chips, DEFAULT };
 })();

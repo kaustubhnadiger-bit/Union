@@ -6,13 +6,30 @@ const settings = require('./settings');
 const auth = require('./auth');
 const { byKey } = require('./providers');
 
-const PREFERENCE = ['netflix', 'prime', 'hotstar', 'appletv'];
+// Recommended order when a title is on several of your services: prefer services that play
+// inside The Union and can open the exact episode; Apple TV last since it leaves the app.
+const RECOMMENDED = [
+  { key: 'netflix', reason: 'Plays inside The Union, picks your profile and the exact episode.' },
+  { key: 'hotstar', reason: 'Plays inside The Union with exact-episode links.' },
+  { key: 'prime', reason: 'Plays inside The Union (signed build).' },
+  { key: 'appletv', reason: 'Plays in Apple’s TV app, so you leave The Union.' },
+  { key: 'fancode', reason: 'Live sports only.' },
+];
+
+// The order Play uses right now: the recommended one, or the user's own (Settings → Play order).
+function playOrder() {
+  const s = settings.get();
+  const rec = RECOMMENDED.map(r => r.key);
+  if (s.playOrderMode !== 'custom') return rec;
+  const custom = (s.playOrder || []).filter(k => rec.includes(k));
+  return [...custom, ...rec.filter(k => !custom.includes(k))]; // services added later go to the end
+}
 
 async function resolve({ type, id, title, season, episode, service }) {
   const s = settings.get();
   const avail = await region.forTitle(type, id);
   const here = avail.region;
-  const candidates = [...new Set([service, ...PREFERENCE])].filter(k => k && avail.here.mine.includes(k));
+  const candidates = [...new Set([service, ...playOrder()])].filter(k => k && avail.here.mine.includes(k));
 
   if (!candidates.length) {
     return { ok: false, reason: avail.status, region: here, vpnCountries: avail.vpnCountries.slice(0, 8), abroad: avail.abroad, others: avail.here.others };
@@ -56,11 +73,12 @@ async function resolve({ type, id, title, season, episode, service }) {
     ok: true,
     player: {
       service: chosen, url, title, season: season ? Number(season) : null, episode: episode ? Number(episode) : null,
-      needsEpisodePick, titleId, profile: s.netflixProfile, autoSkip: s.autoSkip, mode: 'play',
+      needsEpisodePick, titleId, profile: s.profiles?.[chosen] || '', autoSkip: s.autoSkip, mode: 'play',
+      tmdb: { type, id: Number(id) }, // lets the player report the real episode back to Continue Watching
     },
     source, region: here, alternatives: usable.filter(k => k !== chosen),
     skippedSignedOut: candidates.filter(k => signin[k] === false),
   };
 }
 
-module.exports = { resolve };
+module.exports = { resolve, playOrder, RECOMMENDED };

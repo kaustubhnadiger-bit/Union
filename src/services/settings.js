@@ -8,7 +8,12 @@ const DEFAULTS = {
   tmdbToken: '',
   homeCountry: 'IN',
   myServices: ['netflix', 'prime', 'hotstar', 'appletv', 'fancode'],
-  netflixProfile: 'fouzan',
+  // Profile to pick on each service's "Who's watching?" screen. Empty = ask, never guess.
+  profiles: { netflix: 'fouzan', prime: '', hotstar: '' },
+  knownProfiles: {}, // serviceKey -> names seen on its profile screen (offered in Settings)
+  // Which service plays first when a title is on several. 'recommended' or 'custom'.
+  playOrderMode: 'recommended',
+  playOrder: ['netflix', 'prime', 'hotstar', 'appletv', 'fancode'],
   theme: 'system', // 'light' | 'dark' | 'system'
   vpnMode: 'manual', // 'off' | 'manual' | 'proxy'
   proxies: [], // [{ country: 'US', url: 'http://host:port', username, password }]
@@ -42,7 +47,10 @@ function load() {
   if (cache) return cache;
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { /* first run */ }
-  cache = { ...DEFAULTS, ...saved, demoMode: { ...DEFAULTS.demoMode, ...(saved.demoMode || {}) } };
+  cache = { ...DEFAULTS, ...saved, demoMode: { ...DEFAULTS.demoMode, ...(saved.demoMode || {}) }, profiles: { ...DEFAULTS.profiles, ...(saved.profiles || {}) } };
+  // Older settings kept only a Netflix profile.
+  if (saved.netflixProfile !== undefined && !saved.profiles) cache.profiles.netflix = saved.netflixProfile;
+  delete cache.netflixProfile;
   if (!cache.tmdbToken) {
     cache.tmdbToken = tokenFromEnvFile();
     if (cache.tmdbToken) save();

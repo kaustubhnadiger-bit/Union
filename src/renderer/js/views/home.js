@@ -30,6 +30,7 @@ Views.home = async function home(root) {
   const rows = await union.home.rows();
   for (const r of rows) {
     if (r.id === 'featured') continue;
+    if (r.id === 'mine') page.append(C.row('Coming Soon', () => union.home.upcoming(), { sub: 'New shows, seasons and movies · dates in IST', render: C.comingCard, emptyText: 'Nothing announced yet.' }));
     if (r.id === 'docs') page.append(C.row('Up Next in Live Sports', async () => (await union.live.list()).upcoming.slice(0, 8), { render: Views.liveCard, emptyText: 'No upcoming events.' }));
     page.append(C.row(r.title, () => union.home.row(r.id), { sub: r.id === 'vpn' ? 'On your services in other countries' : undefined }));
   }

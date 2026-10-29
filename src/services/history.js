@@ -52,6 +52,16 @@ function record(entry) {
 
 function list() { return [...load()]; }
 
+// Patch one entry in place (e.g. the episode the service actually started, or missing artwork).
+function update(type, id, patch) {
+  load();
+  const e = cache.find(x => keyOf(x) === `${type}:${Number(id)}`);
+  if (!e) return null;
+  Object.assign(e, patch);
+  save();
+  return e;
+}
+
 function remove(type, id) {
   load();
   cache = cache.filter(e => keyOf(e) !== `${type}:${Number(id)}`);
@@ -61,4 +71,4 @@ function remove(type, id) {
 
 function clear() { cache = []; save(); return []; }
 
-module.exports = { record, list, remove, clear };
+module.exports = { record, list, update, remove, clear };

@@ -72,8 +72,9 @@ function open(opts) {
       let msg; try { msg = JSON.parse(message.slice(9)); } catch { return; }
       if (msg.type === 'close') return close();
       if (msg.type === 'tap') return realClick(wc, msg.x, msg.y);
+      if (msg.type === 'hover') return wc.isDestroyed() || wc.sendInputEvent({ type: 'mouseMove', x: msg.x, y: msg.y }); // reveals player controls
       if (msg.type === 'login' && player && !player.isDestroyed() && player.isFullScreen()) player.setFullScreen(false);
-      onEvent({ ...msg, service: current?.service, title: current?.title });
+      onEvent({ ...msg, service: current?.service, title: current?.title, tmdb: current?.tmdb });
     });
 
     // Esc / Cmd+W → back to the app.

@@ -15,6 +15,7 @@ const play = require('./src/services/play');
 const player = require('./src/player/playerWindow');
 const auth = require('./src/services/auth');
 const history = require('./src/services/history');
+const upcoming = require('./src/services/upcoming');
 
 app.setName('The Union');
 let mainWindow = null;
@@ -56,6 +57,16 @@ player.setEventHandler(evt => {
   // Remember sign-in state so the next Play can skip services you're signed out of.
   if (evt.type === 'login') auth.record(evt.service, false);
   if (evt.type === 'logged-in' || evt.type === 'playing') auth.record(evt.service, true);
+  // Remember profile names seen on a service's "Who's watching?" screen, for the Settings dropdown.
+  if (evt.type === 'profiles' && evt.service && Array.isArray(evt.names)) {
+    const known = settings.get().knownProfiles || {};
+    settings.update({ knownProfiles: { ...known, [evt.service]: evt.names.slice(0, 12) } });
+  }
+  // The service told us which episode it actually started: save it for Continue Watching.
+  if (evt.type === 'nowplaying' && evt.tmdb?.type === 'tv' && evt.season && evt.episode) {
+    history.update(evt.tmdb.type, evt.tmdb.id, { season: evt.season, episode: evt.episode, episodeName: evt.name || null });
+    send('history:changed', history.list());
+  }
   send('player:event', evt);
   // A playback error closes the player, so you land back in The Union with the explanation.
   if (evt.type === 'error' && evt.kind !== 'network') setTimeout(() => player.close(), 1200);
@@ -91,7 +102,12 @@ handle('home:row', id => catalog.row(id));
 handle('catalog:browse', filters => catalog.browse(filters));
 handle('catalog:search', (query, filters) => catalog.search(query, filters));
 handle('catalog:filters', () => catalog.filterOptions());
-handle('title:details', (type, id) => tmdb.details(type, id));
+handle('title:details', async (type, id) => {
+  const d = await tmdb.details(type, id);
+  return { ...d, launch: upcoming.launchFor(d) }; // upcoming premiere / season / release, if any
+});
+handle('upcoming:list', () => upcoming.list());
+handle('play:order', () => ({ recommended: play.RECOMMENDED, effective: play.playOrder() }));
 handle('title:season', (id, n) => tmdb.season(id, n));
 handle('title:availability', (type, id) => region.forTitle(type, id));
 
@@ -110,7 +126,7 @@ handle('play:title', async req => {
   else if (r.ok) player.open(r.player);
   if (r.ok) {
     history.record({ ...req, service: r.external ? r.service : r.player.service, external: Boolean(r.external) });
-    send('history:changed', history.list());
+    send('history:changed', await historyWithArt());
   }
   return r;
 });
@@ -124,7 +140,7 @@ handle('play:live', async event => {
 handle('services:login', key => {
   const p = providers.byKey[key];
   if (!p) throw new Error(`Unknown service ${key}`);
-  player.open({ service: key, url: p.loginUrl, title: `Log in to ${p.name}`, mode: 'login', profile: settings.get().netflixProfile });
+  player.open({ service: key, url: p.loginUrl, title: `Log in to ${p.name}`, mode: 'login', profile: settings.get().profiles?.[key] || '' });
   return true;
 });
 handle('services:signOutAll', async () => {
@@ -134,7 +150,14 @@ handle('services:signOutAll', async () => {
 });
 handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
 handle('player:close', () => player.close());
-handle('history:list', () => history.list());
+// Fills in artwork for entries saved without it (and remembers it), so every card has a picture.
+async function historyWithArt() {
+  for (const e of history.list().filter(x => !x.backdrop && !x.poster)) {
+    try { const d = await tmdb.details(e.type, e.id); history.update(e.type, e.id, { backdrop: d.backdrop, poster: d.poster }); } catch { /* offline: try next time */ }
+  }
+  return history.list();
+}
+handle('history:list', () => historyWithArt());
 handle('history:remove', (type, id) => history.remove(type, id));
 handle('history:clear', () => history.clear());
 handle('shell:open', url => {

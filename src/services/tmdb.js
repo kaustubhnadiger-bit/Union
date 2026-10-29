@@ -71,7 +71,10 @@ function card(r, forcedType) {
 }
 
 const testConnection = () => get('/authentication');
-const trending = async () => (await get('/trending/all/week')).results.filter(r => r.media_type !== 'person').map(r => card(r));
+async function trending(pages = 2) {
+  const all = await Promise.all(Array.from({ length: pages }, (_, i) => get('/trending/all/week', { page: i + 1 }).then(d => d.results).catch(() => [])));
+  return all.flat().filter(r => r.media_type !== 'person').map(r => card(r));
+}
 
 async function search(query, page = 1) {
   const data = await get('/search/multi', { query, page, include_adult: false });
@@ -96,6 +99,16 @@ async function details(type, id) {
     })),
     numberOfSeasons: d.number_of_seasons,
     imdbId: d.external_ids?.imdb_id || d.imdb_id,
+    // For "Coming Soon": release dates, the TV network (its streaming home) and the next episode.
+    status: d.status,
+    releaseDate: d.release_date || null,
+    firstAirDate: d.first_air_date || null,
+    networks: (d.networks || []).map(n => ({ id: n.id, name: n.name })),
+    nextEpisode: d.next_episode_to_air ? {
+      airDate: d.next_episode_to_air.air_date, season: d.next_episode_to_air.season_number,
+      episode: d.next_episode_to_air.episode_number, name: d.next_episode_to_air.name,
+    } : null,
+    releaseDatesIN: type === 'movie' ? (d.release_dates?.results || []).find(r => r.iso_3166_1 === 'IN')?.release_dates || [] : [],
   };
 }
 

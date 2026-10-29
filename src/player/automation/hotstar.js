@@ -10,11 +10,9 @@ module.exports = function hotstar(c) {
   if (/not available in your (region|country)/i.test(page)) return { error: 'region' };
   if (/DRM|playback error|unable to play|device is not supported/i.test(page) && !c.isPlaying()) return { error: 'drm' };
 
-  // Profile picker ("Who's watching?")
-  if (/who.?s watching/i.test(page)) {
-    const want = new RegExp(`^${(params.profile || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-    const pick = byText(want) || byText(/profile|kids|^[A-Z]/);
-    if (pick && tries('profile', 4)) click(pick);
+  // Profile picker ("Who's watching?" / "Select profile"). Only ever clicks the name set in Settings.
+  if (/who.?s watching|select (a )?profile|choose (a )?profile/i.test(page)) {
+    c.pickProfile(c.qa('button, a, [role="button"], [tabindex="0"]'));
     return {};
   }
 
