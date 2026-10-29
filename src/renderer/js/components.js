@@ -116,7 +116,7 @@ window.C = (() => {
         episodeName, poster: item.poster, backdrop: item.backdrop, // saved for Continue Watching
       });
       if (r.ok && r.external) {
-        toast(`Playing ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (the in-app player can't decode Apple's encryption yet).`, { ms: 6000 });
+        toast(`Playing ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (Apple only licenses its video to browsers and its own app).`, { ms: 6000 });
         return;
       }
       if (r.ok) {

@@ -15,9 +15,8 @@ const DEFAULTS = {
   activeProxy: null, // country code of the proxy that is switched on
   autoSkip: true,
   signedIn: {}, // serviceKey -> true/false, as last seen by the player
-  // Apple TV streams use "cbcs" encryption, which this castLabs engine build can't decode
-  // (Chromium: kUnsupportedEncryptionMode → CdmContextRef error). Until that's fixed,
-  // hand Apple TV titles to Apple's own TV app.
+  // Apple's key server refuses licenses to our (castLabs-signed) client: fpsRequest returns
+  // status -1002. See docs/apple-tv-investigation.md. So Apple TV titles go to Apple's TV app.
   appleTvInTvApp: true,
 
   demoMode: { enabled: false, time: null }, // time = ISO string
