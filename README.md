@@ -1,5 +1,6 @@
-# Union: Universal Streaming Platform
+# Union
 
+*Universal Streaming Platform*
 A Mac app that puts all your streaming services in one interface inspired by the Apple TV app. Search any show, see which of your services (and which countries) have it, see whether you'd need a VPN, browse seasons and episodes, and press **Play**: it opens on the real service and starts by itself. Press **Esc** and you're back in the app.
 
 Built for *Reverse Engineering: Beyond the Original* (ACE, Dept. of CSE, Ramaiah Institute of Technology, 30 Oct 2026). See [CREDITS.md](CREDITS.md) for every project we learned from, and [DEMO.md](DEMO.md) for the stage script.

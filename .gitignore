@@ -14,3 +14,6 @@ out/
 # Logs
 *.log
 npm-debug.log*
+
+# Presentation notes (local only)
+Union-Presentation-Script.pdf
