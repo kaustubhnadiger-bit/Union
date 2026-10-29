@@ -63,7 +63,7 @@ window.C = (() => {
         h('div.resume-icon', {}, h('span', {}, '▶')),
         h('div.card-title', {}, entry.title, h('div.card-sub', {}, where)),
         pct != null ? h('div.progress', {}, h('div', { style: { width: `${entry.episodeDone ? 100 : pct}%` } })) : null),
-      h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, progressText || U.ago(entry.playedAt))));
+      h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, progressText || ''))); // no tracked progress (e.g. Apple TV app) → blank, never "… ago"
   }
 
   // Coming Soon card: just the date and where (the countdown lives on the details page).
