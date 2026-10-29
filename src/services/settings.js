@@ -14,6 +14,8 @@ const DEFAULTS = {
   proxies: [], // [{ country: 'US', url: 'http://host:port', username, password }]
   activeProxy: null, // country code of the proxy that is switched on
   autoSkip: true,
+  signedIn: {}, // serviceKey -> true/false, as last seen by the player
+
   demoMode: { enabled: false, time: null }, // time = ISO string
 };
 

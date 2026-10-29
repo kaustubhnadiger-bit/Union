@@ -96,10 +96,24 @@ window.C = (() => {
       const r = await union.play.title({ type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service });
       if (r.ok) {
         const p = provider(r.player.service);
-        toast(`Opening on ${p?.name || r.player.service}${r.source === 'search' ? ' (via search)' : ''}. Press Esc to come back.`);
+        const skipped = (r.skippedSignedOut || []).map(k => provider(k)?.name || k);
+        toast(`${skipped.length ? `Not signed in to ${skipped.join(', ')}, so using ` : 'Opening on '}${p?.name || r.player.service}${r.source === 'search' ? ' (via search)' : ''}. Press Esc to come back.`, { ms: 5000 });
         return;
       }
       if (r.reason === 'vpn') return vpnPrompt(item, r, { season, episode });
+      if (r.reason === 'signin') {
+        const names = r.services.map(k => provider(k)?.name || k);
+        const alt = (r.alternatives || [])[0];
+        return modal({
+          title: `Sign in to ${names.join(' or ')} first`,
+          body: `You're not signed in to ${names.join(' or ')} inside The Union, so Play would just land on a login page. Log in once and it's remembered.`,
+          actions: [
+            { label: 'Cancel' },
+            alt ? { label: `Play on ${provider(alt)?.name} instead`, onClick: () => playTitle(item, { season, episode, service: alt }) } : null,
+            { label: `Log in to ${names[0]}`, primary: true, onClick: () => union.services.login(r.services[0]) },
+          ].filter(Boolean),
+        });
+      }
       const others = (r.others || []).map(k => provider(k)?.name || k).join(', ');
       modal({
         title: 'Not on your services here',

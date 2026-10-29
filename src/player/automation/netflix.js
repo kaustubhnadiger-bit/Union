@@ -2,11 +2,14 @@
 // (player-skip-intro / -recap / -preplay) were learned from Netflix-Prime-Auto-Skip (GPL-3.0),
 // re-implemented here from scratch. ⚠️ VERIFY selectors live: Netflix changes its DOM often.
 module.exports = function netflix(c) {
-  const { params, q, qa, byText, click, text, visible, tries, bodyText } = c;
+  const { params, q, qa, byText, click, text, visible, tries, navTries, bodyText } = c;
   const path = location.pathname;
 
-  // 1. Login page → hand over to the user (the only interaction, once).
+  // 1. Login page, or the public (signed-out) site → hand over to the user (the only interaction, once).
   if (path.startsWith('/login') || q('input[name="userLoginId"]') || q('[data-uia="login-page-container"]')) return { login: true };
+  const signedOutHeader = q('[data-uia="header-signin-link"], [data-uia="header-login-link"], a[href="/login"], a[href^="/login?"]');
+  if (signedOutHeader && visible(signedOutHeader) && !path.startsWith('/watch')) return { login: true };
+  if (/^\/(in|[a-z]{2}(-[a-z]{2})?)?\/?$/.test(path) && /get started|join now|ready to watch/i.test(bodyText().slice(0, 3000))) return { login: true };
 
   // 2. Errors: proxy/VPN block, DRM/VMP (unsigned app) or generic.
   const err = q('[data-uia="error-page"], .nf-error, .error-page, [data-uia="player-error"]');
@@ -41,14 +44,14 @@ module.exports = function netflix(c) {
   const titleId = (path.match(/\/title\/(\d+)/) || [])[1] || new URLSearchParams(location.search).get('jbv');
   if (!titleId) {
     // Netflix sometimes lands on /browse first; open the title again.
-    if (params.titleId && tries('reopen', 2)) location.href = `/title/${params.titleId}`;
+    if (params.titleId && navTries('reopen', 1)) location.href = `/title/${params.titleId}`;
     return {};
   }
   c.state.titleId = titleId;
 
   if (!params.season) {
     // Show/movie: /watch/<titleId> starts (or resumes) it directly.
-    if (tries('watch', 2)) location.href = `/watch/${titleId}`;
+    if (navTries('watch', 1)) location.href = `/watch/${titleId}`;
     return {};
   }
 
@@ -58,7 +61,7 @@ module.exports = function netflix(c) {
     const modal = q('[data-uia="previewModal--container"], .previewModal--container');
     if (modal && tries('scroll', 6)) modal.scrollBy?.(0, 600);
     if (tries('episodeWait', 25)) return {};
-    if (tries('fallbackWatch', 1)) location.href = `/watch/${titleId}`;
+    if (navTries('fallbackWatch', 1)) location.href = `/watch/${titleId}`;
     return {};
   }
   const currentSeason = text(q('[data-uia="dropdown-toggle"], .episodeSelector-dropdown', selector));

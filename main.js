@@ -13,6 +13,7 @@ const live = require('./src/services/live');
 const vpn = require('./src/services/vpn');
 const play = require('./src/services/play');
 const player = require('./src/player/playerWindow');
+const auth = require('./src/services/auth');
 
 app.setName('The Union');
 let mainWindow = null;
@@ -51,7 +52,12 @@ function createMainWindow() {
 const send = (channel, payload) => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send(channel, payload);
 
 player.setEventHandler(evt => {
+  // Remember sign-in state so the next Play can skip services you're signed out of.
+  if (evt.type === 'login') auth.record(evt.service, false);
+  if (evt.type === 'logged-in' || evt.type === 'playing') auth.record(evt.service, true);
   send('player:event', evt);
+  // A playback error closes the player, so you land back in The Union with the explanation.
+  if (evt.type === 'error' && evt.kind !== 'network') setTimeout(() => player.close(), 1200);
   if (evt.type === 'closed' && mainWindow) { mainWindow.show(); mainWindow.focus(); }
 });
 
@@ -117,8 +123,10 @@ handle('services:login', key => {
 });
 handle('services:signOutAll', async () => {
   await session.fromPartition('persist:streaming').clearStorageData();
+  auth.forgetAll();
   return true;
 });
+handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
 handle('player:close', () => player.close());
 handle('shell:open', url => {
   if (!/^https:\/\//.test(url)) throw new Error('Only https links can be opened');

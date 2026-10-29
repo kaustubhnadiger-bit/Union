@@ -25,7 +25,16 @@ Views.settings = async function settingsView(root) {
   };
 
   // ---- services ----
-  const svcList = h('div.svc-list', {}, state.providers.map(p => h('div.svc', {}, C.logo(p.key), h('span.grow', {}, p.name),
+  const signinLabel = {};
+  union.services.status().then(st => {
+    for (const [k, v] of Object.entries(st)) {
+      const el = signinLabel[k];
+      if (el) el.textContent = v === true ? '✓ Signed in' : v === false ? 'Not signed in' : 'Not checked yet';
+      if (el) el.style.color = v === true ? 'var(--ok)' : 'var(--text-3)';
+    }
+  }).catch(() => {});
+  const svcList = h('div.svc-list', {}, state.providers.map(p => h('div.svc', {}, C.logo(p.key),
+    h('span.grow', {}, p.name, h('br'), signinLabel[p.key] = h('small', { style: { fontSize: '11.5px', color: 'var(--text-3)' } }, '…')),
     h('button.btn.btn-glass.btn-sm', { onclick: () => union.services.login(p.key) }, 'Log in'),
     h('label.switch', {}, h('input', { type: 'checkbox', checked: s.myServices.includes(p.key), onchange: async e => {
       const cur = new Set(U.state.settings.myServices);

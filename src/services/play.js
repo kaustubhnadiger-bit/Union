@@ -3,6 +3,7 @@
 const region = require('./region');
 const justwatch = require('./justwatch');
 const settings = require('./settings');
+const auth = require('./auth');
 const { byKey } = require('./providers');
 
 const PREFERENCE = ['netflix', 'prime', 'hotstar', 'appletv'];
@@ -17,9 +18,21 @@ async function resolve({ type, id, title, season, episode, service }) {
     return { ok: false, reason: avail.status, region: here, vpnCountries: avail.vpnCountries.slice(0, 8), abroad: avail.abroad, others: avail.here.others };
   }
 
+  // Never open a service we know you're signed out of: prefer signed-in, then "don't know yet".
+  const signin = {};
+  for (const k of candidates) signin[k] = await auth.isSignedIn(k);
+  const usable = candidates.filter(k => signin[k] !== false);
+  if (service && signin[service] === false) {
+    return { ok: false, reason: 'signin', region: here, services: [service], alternatives: usable };
+  }
+  if (!usable.length) {
+    return { ok: false, reason: 'signin', region: here, services: candidates };
+  }
+  usable.sort((a, b) => (signin[b] === true) - (signin[a] === true)); // stable: keeps preference order within groups
+
   let jw = null;
   try { jw = await justwatch.findTitle({ title, type, tmdbId: id }, here); } catch (e) { console.warn('[play] JustWatch lookup failed:', e.message); }
-  const chosen = candidates.find(k => jw?.links?.[k]) || candidates[0];
+  const chosen = (service && usable.includes(service) ? service : null) || usable.find(k => jw?.links?.[k]) || usable[0];
   const provider = byKey[chosen];
   let url = jw?.links?.[chosen] || null;
   let needsEpisodePick = Boolean(season);
@@ -40,7 +53,8 @@ async function resolve({ type, id, title, season, episode, service }) {
       service: chosen, url, title, season: season ? Number(season) : null, episode: episode ? Number(episode) : null,
       needsEpisodePick, titleId, profile: s.netflixProfile, autoSkip: s.autoSkip, mode: 'play',
     },
-    source, region: here, alternatives: candidates.filter(k => k !== chosen),
+    source, region: here, alternatives: usable.filter(k => k !== chosen),
+    skippedSignedOut: candidates.filter(k => signin[k] === false),
   };
 }
 

@@ -13,6 +13,13 @@ module.exports = function unionRuntime(params, recipe) {
   const report = (type, data = {}) => console.log('__UNION__' + JSON.stringify({ type, ...data }));
   const once = (key, fn) => { if (!state.reported[key]) { state.reported[key] = true; fn(); } };
   const tries = (key, max) => { state.attempts[key] = (state.attempts[key] || 0) + 1; return state.attempts[key] <= max; };
+  // Like tries(), but survives page reloads (for steps that navigate), so a site that keeps
+  // bouncing us can never cause an endless reload loop.
+  const navTries = (key, max) => {
+    const k = `__union_nav_${params.version}_${key}`;
+    let n = 0; try { n = Number(sessionStorage.getItem(k) || 0) + 1; sessionStorage.setItem(k, String(n)); } catch { n = max + 1; }
+    return n <= max;
+  };
   const q = (sel, root = document) => { try { return root.querySelector(sel); } catch { return null; } };
   const qa = (sel, root = document) => { try { return [...root.querySelectorAll(sel)]; } catch { return []; } };
   const visible = el => { if (!el) return false; const r = el.getBoundingClientRect(); const s = getComputedStyle(el); return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none' && s.opacity !== '0'; };
@@ -26,6 +33,16 @@ module.exports = function unionRuntime(params, recipe) {
     el.scrollIntoView?.({ block: 'center' });
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, view: window }));
     el.click();
+    return true;
+  };
+  // press(): a REAL mouse click. Some players (Apple TV) ignore script clicks for Play,
+  // so we tell the app where the button is and it sends genuine mouse input there.
+  const press = el => {
+    if (!el || params.mode === 'login') return false;
+    el.scrollIntoView?.({ block: 'center' });
+    const r = el.getBoundingClientRect();
+    if (!r.width || !r.height) return click(el);
+    report('tap', { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) });
     return true;
   };
   const bodyText = () => (document.body?.innerText || '').slice(0, 20000);
@@ -44,7 +61,7 @@ module.exports = function unionRuntime(params, recipe) {
           backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 18px rgba(0,0,0,.35);transition:opacity .4s}
         #__union_close:hover{background:rgba(60,60,64,.9)}
         #__union_close.__idle{opacity:0}
-        #__union_veil{position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;flex-direction:column;align-items:center;
+        #__union_veil{position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;flex-direction:column;align-items:center;pointer-events:none;
           justify-content:center;gap:18px;color:#f5f5f7;font:500 17px -apple-system,system-ui;transition:opacity .5s}
         #__union_veil.__gone{opacity:0;pointer-events:none}
         #__union_veil .__spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:__uspin 1s linear infinite}
@@ -73,7 +90,7 @@ module.exports = function unionRuntime(params, recipe) {
     if (reason) report('veil', { reason });
   }
 
-  const ctx = { params, state, report, once, tries, q, qa, visible, text, label, byText, click, bodyText, video, isPlaying, lift, location: window.location };
+  const ctx = { params, state, report, once, tries, navTries, press, q, qa, visible, text, label, byText, click, bodyText, video, isPlaying, lift, location: window.location };
 
   function tick() {
     try {

@@ -31,6 +31,6 @@ contextBridge.exposeInMainWorld('union', {
   vpn: { status: force => call('vpn:status', force), on: c => call('vpn:on', c), off: () => call('vpn:off'), openApp: () => call('vpn:openApp') },
   live: { list: () => call('live:list'), demoTime: () => call('live:demoTime') },
   play: { title: req => call('play:title', req), live: ev => call('play:live', ev), close: () => call('player:close'), onEvent: fn => on('player:event', fn) },
-  services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll') },
+  services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status') },
   openExternal: url => call('shell:open', url),
 });

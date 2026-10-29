@@ -97,7 +97,8 @@ window.App = (() => {
       case 'error': {
         const msgs = {
           vpn: `${name} blocked playback because it detected a VPN/proxy. Turn the VPN off or try another service.`,
-          drm: `${name} refused this app's video player. Netflix and Prime only play in the signed build (npm run dist).`,
+          drm: `${name} refused this app's video player. Netflix, Prime Video and Apple TV only play in the castLabs-signed build (npm run dist after the EVS signup).`,
+          playback: `${name} couldn't start the video${evt.detail ? ` ("${evt.detail}")` : ''}. Netflix, Prime Video and Apple TV need the castLabs-signed build (npm run dist after the EVS signup).`,
           region: `${name} says this isn't available in your current country.`,
           subscription: `${name} needs a subscription or pass for this.`,
           network: `Couldn't load ${name}: ${evt.detail}`,
