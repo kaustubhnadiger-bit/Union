@@ -8,6 +8,7 @@ window.V = (() => {
   const veil = document.getElementById('connectVeil');
   let st = null;
   let busy = false;
+  let popCountry = null; // country whose servers the menu is showing
 
   function render() {
     const on = Boolean(st?.on);
@@ -45,22 +46,30 @@ window.V = (() => {
     const seg = h('div.seg', {}, [['manual', 'Manual'], ['auto', 'Automatic']].map(([v, l]) => h(`button${st.mode === v ? '.on' : ''}`, {
       onclick: async () => { await union.settings.set({ vpnMode: v }); st = { ...st, mode: v }; renderPop(); toast(v === 'auto' ? 'Automatic: Play turns the VPN on when a title needs it' : 'Manual: you flip the switch', { ms: 2500 }); },
     }, l)));
-    const servers = Object.entries(st.servers || {}).flatMap(([c, list]) => list.map(s => ({ ...s, country: c })));
+    // Countries first (big choices), then the cities of the chosen country.
+    const countries = Object.keys(st.servers || {});
+    const shownCountry = popCountry && countries.includes(popCountry) ? popCountry : st.country;
+    const servers = (st.servers?.[shownCountry] || []).map(s => ({ ...s, country: shownCountry }));
     const current = st.server?.host;
+    const countryPicker = h('div.country-picker', {}, countries.map(c => h(`button.country-chip${c === shownCountry ? '.on' : ''}`, {
+      onclick: () => { popCountry = c; renderPop(); },
+    }, h('span.cc-flag', {}, flag(c)), h('span', {}, countryName(c)))));
     pop.replaceChildren(
       h('h4', {}, 'VPN · NordVPN'),
       h('p.pop-help', {}, st.mode === 'auto'
         ? 'Automatic: when a title needs another country, Play picks the region, connects and plays. Cancel or leaving the show turns it off.'
         : 'Manual: flip the switch yourself. Only Union’s player goes through the VPN.'),
       seg,
-      h('div.pop-label', {}, 'Region & server'),
+      h('div.pop-label', {}, 'Country'),
+      countryPicker,
+      h('div.pop-label', {}, `Server in ${countryName(shownCountry)}`),
       h('div.server-list', {}, servers.map(s => h(`button.server${s.host === current ? '.on' : ''}`, {
         onclick: async () => {
           await union.settings.set({ vpnCountry: s.country, vpnServer: s.host });
           if (st.on) await setOn(true, s.country, s.host); else { st = { ...st, country: s.country, server: { label: s.label, host: s.host } }; renderPop(); render(); }
         },
       }, h('span', {}, flag(s.country)), h('span', {}, s.label), h('small', {}, s.country)))),
-      h('p.pop-help', { style: { marginTop: '10px' } }, 'NordVPN’s in-app servers are in the US, Netherlands and Sweden. For other countries, use the NordVPN app.'),
+      h('p.pop-help', { style: { marginTop: '10px' } }, 'These are the only countries NordVPN offers for in-app use. For any other country, connect the NordVPN app and Union notices it.'),
       h('div.pop-foot', {},
         h('button.btn.btn-glass.btn-sm', { onclick: () => { closePop(); App.openSettings('region'); } }, st.hasCredentials ? 'NordVPN login…' : 'Add NordVPN login…'),
         h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')));
@@ -68,12 +77,15 @@ window.V = (() => {
     pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 392, r.right - 380))}px`;
   }
   const gear = document.getElementById('vpnGear');
-  function openPop() { renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
+  function openPop() { popCountry = null; renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
   function closePop() { pop.classList.add('hidden'); gear.setAttribute('aria-expanded', 'false'); }
 
   toggleBtn.addEventListener('click', () => setOn(!st?.on));
   document.getElementById('vpnGear').addEventListener('click', e => { e.stopPropagation(); pop.classList.contains('hidden') ? openPop() : closePop(); });
-  document.addEventListener('click', e => { if (!pop.contains(e.target) && !e.target.closest('#vpnGear')) closePop(); });
+  // Clicks inside the menu never count as "outside" (the menu redraws on click, which detaches the
+  // clicked button, so a contains() check afterwards would wrongly close it).
+  pop.addEventListener('click', e => e.stopPropagation());
+  document.addEventListener('click', e => { if (!e.target.closest('#vpnGear')) closePop(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 
   // ---- Automatic mode: "Connecting…" with Cancel ----
