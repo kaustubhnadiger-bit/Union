@@ -16,6 +16,7 @@ const player = require('./src/player/playerWindow');
 const auth = require('./src/services/auth');
 const history = require('./src/services/history');
 const upcoming = require('./src/services/upcoming');
+const progress = require('./src/services/progress');
 
 app.setName('The Union');
 let mainWindow = null;
@@ -62,10 +63,13 @@ player.setEventHandler(evt => {
     const known = settings.get().knownProfiles || {};
     settings.update({ knownProfiles: { ...known, [evt.service]: evt.names.slice(0, 12) } });
   }
-  // The service told us which episode it actually started: save it for Continue Watching.
-  if (evt.type === 'nowplaying' && evt.tmdb?.type === 'tv' && evt.season && evt.episode) {
-    history.update(evt.tmdb.type, evt.tmdb.id, { season: evt.season, episode: evt.episode, episodeName: evt.name || null });
-    send('history:changed', history.list());
+  // Episode + position tracking (saved in history.json); a finished show leaves Continue Watching.
+  if (evt.type === 'progress') {
+    progress.onProgress(evt).then(r => {
+      if (!r.changed) return;
+      send('history:changed', history.list());
+      if (r.removed) send('player:event', { type: 'finished-title', title: r.entry?.title, service: evt.service });
+    }).catch(err => console.error('[progress]', err));
   }
   send('player:event', evt);
   // A playback error closes the player, so you land back in The Union with the explanation.

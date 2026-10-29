@@ -100,21 +100,30 @@ module.exports = function unionRuntime(params, recipe) {
     if (/^(netflix|prime video|amazon|jiohotstar|hotstar|disney\+?( hotstar)?|apple tv\+?|watch( now)?)$/i.test(name)) name = ''; // page-title suffixes, not episode names
     return { season: Number(m[1]), episode: Number(m[2]), name: name || null };
   };
-  // After playback starts, find out which episode the service actually chose (for Continue Watching).
-  const detectNowPlaying = () => {
-    if (state.npDone || params.tmdb?.type !== 'tv' || !state.playingSince) return;
-    const since = Date.now() - state.playingSince;
-    const found = state.nowPlaying || parseEpisode(document.title) ||
-      parseEpisode(q('meta[property="og:title"]')?.content) ||
-      parseEpisode(qa('[class*="title" i], [data-testid*="title" i], h1, h2, h3, h4').filter(visible).map(text).join(' | '));
-    if (found) { state.npDone = true; report('nowplaying', found); return; }
-    // Controls (and the episode title) only show after mouse movement: nudge at ~3s, 9s, 15s.
-    const slot = Math.floor(since / 6000);
-    if (since > 2500 && slot < 3 && state.lastHoverSlot !== slot) {
-      state.lastHoverSlot = slot;
-      report('hover', { x: Math.round(innerWidth / 2 + (slot % 2 ? 40 : -40)), y: Math.round(innerHeight / 2) });
+  // Watch progress for Continue Watching: every 10s while playing (and once when it ends), report
+  // which episode is on + position. The recipe may set state.nowPlaying from the service's own data
+  // (Netflix); otherwise we read the episode from the page.
+  const findEpisodeOnPage = () => parseEpisode(document.title) || parseEpisode(q('meta[property="og:title"]')?.content) ||
+    parseEpisode(qa('[class*="title" i], [data-testid*="title" i], h1, h2, h3, h4').filter(visible).map(text).join(' | '));
+  const trackProgress = (ended = false) => {
+    if (params.mode === 'login' || !params.tmdb || !state.playingSince) return;
+    if (!ended && Date.now() - (state.lastProgress || 0) < 10000) return;
+    let ep = state.nowPlaying;
+    if (!ep && params.tmdb.type === 'tv') {
+      ep = findEpisodeOnPage();
+      if (ep) state.nowPlaying = ep;
+      // Some players only show the episode title with their controls: nudge the mouse at ~3s, 9s, 15s.
+      const since = Date.now() - state.playingSince, slot = Math.floor(since / 6000);
+      if (!ep && since > 2500 && slot < 3 && state.lastHoverSlot !== slot) {
+        state.lastHoverSlot = slot;
+        report('hover', { x: Math.round(innerWidth / 2 + (slot % 2 ? 40 : -40)), y: Math.round(innerHeight / 2) });
+        return; // try again on the next tick, after the controls appear
+      }
     }
-    if (since > 20000) state.npDone = true; // give up quietly
+    const v = video();
+    const pb = state.playback || (v && Number.isFinite(v.duration) && v.duration > 0 ? { t: v.currentTime, d: v.duration } : null);
+    state.lastProgress = Date.now();
+    report('progress', { ...(ep || {}), t: pb ? Math.round(pb.t) : null, d: pb ? Math.round(pb.d) : null, ended, url: location.href });
   };
 
   // "Who's watching?" — pick the profile set in Settings for this service. Never guesses:
@@ -122,7 +131,7 @@ module.exports = function unionRuntime(params, recipe) {
   // add/new/create/edit/manage tiles (picking "Add profile" once created a new JioHotstar user).
   const NOT_A_PROFILE = /\b(add|new|create|edit|manage|delete|remove|settings|account|sign ?out|log ?out|help|switch)\b|\+/i;
   const pickProfile = (els) => {
-    const options = els.filter(e => visible(e) && !NOT_A_PROFILE.test(label(e)) && text(e) && text(e).length <= 30);
+    const options = els.filter(e => visible(e) && !e.closest('[id^="__union"]') && !NOT_A_PROFILE.test(label(e)) && /\w/.test(text(e)) && text(e).length <= 30);
     const names = [...new Set(options.map(text))];
     if (names.length) once('profiles:' + names.join('|'), () => report('profiles', { names }));
     const want = (params.profile || '').trim().toLowerCase();
@@ -149,11 +158,13 @@ module.exports = function unionRuntime(params, recipe) {
         if (!state.playingSince) state.playingSince = Date.now();
         lift();
         once('playing', () => report('playing', { url: location.href }));
-        detectNowPlaying();
+        trackProgress();
         return;
       }
-      // Some players load paused (autoplay rules); nudge them once the video is ready.
       const v = video();
+      // Finished an episode/movie: one final report so the app can move on (or drop a finished show).
+      if (v && v.ended && state.playingSince) once(`ended:${state.nowPlaying?.season}x${state.nowPlaying?.episode}`, () => trackProgress(true));
+      // Some players load paused (autoplay rules); nudge them once the video is ready.
       if (v && v.paused && v.readyState >= 2 && params.mode !== 'login' && tries('nudge', 6)) v.play?.().catch(() => {});
       if (!state.veilDone && Date.now() - state.startedAt > 30000) { lift('timeout'); once('timeout', () => report('timeout')); }
     } catch (e) { once('crash:' + e.message, () => report('debug', { message: String(e && e.message) })); }

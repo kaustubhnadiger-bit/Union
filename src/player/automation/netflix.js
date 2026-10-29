@@ -27,9 +27,28 @@ module.exports = function netflix(c) {
     return {};
   }
 
-  // 4. On the player: auto-skip intro/recap/"previously on", and note which episode is on.
+  // 4. On the player: auto-skip intro/recap/"previously on", and track which episode is on.
   if (path.startsWith('/watch')) {
-    // Title bar (visible while controls show): <div data-uia="video-title"><h4>House</h4><span>S2:E3</span><span>Humpty Dumpty</span></div>
+    // Netflix's own player keeps the whole show's episode list (reverse-engineered 29 Oct 2026):
+    //   netflix.appContext.state.playerApp.getState().videoPlayer.videoMetadata[id]._metadataObject.video
+    //     → { title, type:'show', seasons:[{ seq, episodes:[{ id, seq, title, runtime, creditsOffset }] }] }
+    //   playerApp.getAPI().videoPlayer.getVideoPlayerBySessionId(sid) → getMovieId(), getCurrentTime(), getDuration() (ms)
+    // Reading it gives the exact season/episode, even after Netflix auto-plays the next one.
+    try {
+      const pa = window.netflix?.appContext?.state?.playerApp;
+      const api = pa?.getAPI?.()?.videoPlayer;
+      const sid = api?.getAllPlayerSessionIds?.()?.[0];
+      const player = sid ? api.getVideoPlayerBySessionId(sid) : null;
+      const id = Number(player?.getMovieId?.() || path.split('/')[2]);
+      const video = Object.values(pa?.getState?.()?.videoPlayer?.videoMetadata || {}).map(m => m?._metadataObject?.video).find(v => v?.seasons?.length);
+      if (video) {
+        const eps = video.seasons.flatMap(s => (s.episodes || []).map(e => ({ season: s.seq, episode: e.seq, name: e.title, id: Number(e.id ?? e.episodeId), creditsAt: e.creditsOffset })));
+        const cur = eps.find(e => e.id === id);
+        if (cur) c.state.nowPlaying = { season: cur.season, episode: cur.episode, name: cur.name, creditsAt: cur.creditsAt || null, isLast: cur.id === eps[eps.length - 1].id };
+      }
+      if (player?.getDuration?.()) c.state.playback = { t: player.getCurrentTime() / 1000, d: player.getDuration() / 1000 };
+    } catch { /* player not ready yet; next tick */ }
+    // Fallback: the title bar shown with the controls (<span>S2:E3</span><span>Humpty Dumpty</span>).
     const vt = q('[data-uia="video-title"]');
     if (vt && !c.state.nowPlaying) {
       const parts = [...vt.querySelectorAll('span')].map(s => text(s)).filter(Boolean);

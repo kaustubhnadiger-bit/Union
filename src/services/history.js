@@ -45,6 +45,10 @@ function record(entry) {
   if (!next.season && previous?.season && entry.type === 'tv') {
     Object.assign(next, { season: previous.season, episode: previous.episode, episodeName: previous.episodeName });
   }
+  // Same episode (or a movie) again: keep how far you got.
+  if (previous && previous.season === next.season && previous.episode === next.episode) {
+    Object.assign(next, { position: previous.position, duration: previous.duration, episodeDone: previous.episodeDone, progressAt: previous.progressAt });
+  }
   cache = [next, ...cache.filter(e => keyOf(e) !== key)].slice(0, MAX_ENTRIES);
   save();
   return next;

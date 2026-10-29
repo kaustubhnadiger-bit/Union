@@ -92,6 +92,7 @@ window.App = (() => {
     switch (evt.type) {
       case 'login': toast(`Log in to ${name} once in the player window. The Union will remember it.`, { ms: 7000 }); break;
       case 'logged-in': toast(`Signed in to ${name} ✓`); break;
+      case 'finished-title': toast(`You finished ${evt.title}. Removed from Continue Watching.`, { ms: 5000 }); break;
       case 'profile-needed': toast(evt.wanted
         ? `No ${name} profile called “${evt.wanted}”. Pick yours on screen, then fix it in Settings → Your services.`
         : `Pick your ${name} profile on screen. Set it in Settings → Your services and it'll be picked automatically next time.`, { ms: 8000 }); break;

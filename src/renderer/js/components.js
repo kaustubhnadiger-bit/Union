@@ -47,6 +47,10 @@ window.C = (() => {
   function continueCard(entry, { onRemove } = {}) {
     const item = { type: entry.type, id: entry.id, title: entry.title, poster: entry.poster, backdrop: entry.backdrop };
     const where = entry.season ? `S${entry.season} E${entry.episode}${entry.episodeName ? ` · ${entry.episodeName}` : ''}` : (entry.type === 'movie' ? 'Movie' : 'TV Show');
+    // How far in (tracked from the player, saved in history.json).
+    const pct = entry.duration ? Math.min(100, Math.round((entry.position || 0) / entry.duration * 100)) : null;
+    const minsLeft = entry.duration ? Math.max(0, Math.round((entry.duration - (entry.position || 0)) / 60)) : null;
+    const progressText = entry.episodeDone ? 'Finished: next episode on Play' : minsLeft != null ? (minsLeft ? `${minsLeft} min left` : 'Almost done') : null;
     const resume = () => playTitle(item, { season: entry.season || undefined, episode: entry.episode || undefined, episodeName: entry.episodeName || undefined, service: entry.service });
     const src = img(entry.backdrop || entry.poster, 'w780');
     return h('div.card.continue', { onclick: resume, title: `Resume ${entry.title} ${where}` },
@@ -57,8 +61,9 @@ window.C = (() => {
             h('button.mini', { title: 'Details', onclick: e => { e.stopPropagation(); location.hash = `#/title/${entry.type}/${entry.id}`; } }, 'ⓘ'),
             h('button.mini', { title: 'Remove from Continue Watching', onclick: e => { e.stopPropagation(); onRemove?.(entry); } }, '✕'))),
         h('div.resume-icon', {}, h('span', {}, '▶')),
-        h('div.card-title', {}, entry.title, h('div.card-sub', {}, where))),
-      h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, U.ago(entry.playedAt))));
+        h('div.card-title', {}, entry.title, h('div.card-sub', {}, where)),
+        pct != null ? h('div.progress', {}, h('div', { style: { width: `${entry.episodeDone ? 100 : pct}%` } })) : null),
+      h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, progressText || U.ago(entry.playedAt))));
   }
 
   // Coming Soon card: just the date and where (the countdown lives on the details page).

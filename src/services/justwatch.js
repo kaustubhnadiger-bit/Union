@@ -85,4 +85,24 @@ async function episodeLinks(nodeId, country, seasonNumber, episodeNumber) {
   return ep ? toLinks(ep.offers) : {};
 }
 
-module.exports = { findTitle, episodeLinks };
+// Which episode is a service page? Match the ids in the page URL (e.g. a JioHotstar content id
+// or a Prime "gti") against JustWatch's per-episode links for the show.
+const urlIds = u => (String(u || '').match(/amzn1\.dv\.gti\.[\w-]+|\d{7,}/g) || []);
+// showLinks: the show-level links (their ids also appear in episode page URLs, so they're ignored).
+async function episodeFromUrl(nodeId, country, pageUrl, showLinks = {}) {
+  const showIds = new Set(Object.values(showLinks).flatMap(urlIds));
+  const candidates = urlIds(pageUrl).filter(id => !showIds.has(id)).reverse(); // the episode id comes last
+  if (!candidates.length) return null;
+  const data = await gql(EPISODES_QUERY, { nodeId, country, language: 'en' });
+  const index = new Map(); // id → episode
+  for (const season of data.node?.seasons || []) {
+    for (const ep of season.episodes || []) {
+      const where = { season: ep.content?.seasonNumber ?? season.content?.seasonNumber, episode: ep.content?.episodeNumber };
+      for (const o of ep.offers || []) for (const id of urlIds(o.standardWebURL)) if (!showIds.has(id) && !index.has(id)) index.set(id, where);
+    }
+  }
+  for (const id of candidates) if (index.has(id)) return index.get(id);
+  return null;
+}
+
+module.exports = { findTitle, episodeLinks, episodeFromUrl };

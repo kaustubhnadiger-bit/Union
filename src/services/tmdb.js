@@ -104,6 +104,7 @@ async function details(type, id) {
     releaseDate: d.release_date || null,
     firstAirDate: d.first_air_date || null,
     networks: (d.networks || []).map(n => ({ id: n.id, name: n.name })),
+    lastAired: d.last_episode_to_air ? { season: d.last_episode_to_air.season_number, episode: d.last_episode_to_air.episode_number } : null,
     nextEpisode: d.next_episode_to_air ? {
       airDate: d.next_episode_to_air.air_date, season: d.next_episode_to_air.season_number,
       episode: d.next_episode_to_air.episode_number, name: d.next_episode_to_air.name,

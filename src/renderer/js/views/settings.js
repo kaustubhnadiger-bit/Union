@@ -176,6 +176,24 @@ Views.settings = async function settingsView(root) {
   };
   const confirm = (title, body, label, run) => U.modal({ title, body, actions: [{ label: 'Cancel' }, { label, primary: true, onClick: run }] });
 
+  // ---------- credits: what each project did, and what we built on top ----------
+  const CREDITS = [
+    ['castlabs/electron-releases', 'MIT', 'Electron with Google’s Widevine DRM built in.', 'Our playback engine, signed with castLabs EVS so Netflix plays.'],
+    ['hmmhmmhm/aka-browser', 'MIT', 'Netflix/Prime side-browser on castLabs Electron.', 'We copied its packaging + EVS signing approach.'],
+    ['Alex313031/StreamDock', 'MIT', 'Streaming viewer with auto-skip and binge mode.', 'We automate the whole start: profile, episode, play, skip.'],
+    ['Dreamlinerm/Netflix-Prime-Auto-Skip', 'GPL-3.0', 'Extension that finds Netflix/Prime player buttons.', 'We reused its button knowledge (re-written, no code copied).'],
+    ['ferdium/ferdium-app', 'Apache-2.0', 'Many web services in one window, with saved logins.', 'We use per-service “recipes”, one saved session, clean user agent.'],
+    ['efenow/watcharoo', 'no license', 'Where-to-watch per country from TMDB.', 'We turn it into a decision: watch now / needs VPN / not yours.'],
+    ['AlfreMK/watchwhere', 'MIT', 'Change country, see which platform has a show.', 'We detect your real country automatically, even through a VPN.'],
+    ['Electronic-Mango/simple-justwatch-python-api', 'MIT', 'Reverse-engineered JustWatch’s private GraphQL API.', 'We ported its queries to JavaScript for exact title/episode links.'],
+    ['jolpica/jolpica-f1', 'Apache-2.0', 'Free Formula 1 schedule API (Ergast successor).', 'Powers Live Now, Up Next countdowns and demo time.'],
+  ];
+  const creditsRow = h('div.set-row.stacked', {},
+    h('div.set-label', {}, 'Built on these open-source projects', h('small', {}, 'What each one did → what The Union adds on top. Full licenses in CREDITS.md.')),
+    h('div.credit-list', {}, CREDITS.map(([repo, license, theirs, ours]) => h('div.credit', {},
+      h('a.credit-repo', { href: '#', title: `https://github.com/${repo}`, onclick: e => { e.preventDefault(); union.openExternal(`https://github.com/${repo}`); } }, repo, h('span.credit-lic', {}, license)),
+      h('div.credit-text', {}, h('span', {}, theirs), h('span.credit-ours', {}, `→ ${ours}`))))));
+
   // ---------- page ----------
   const SECTIONS = [
     ['services', 'Services'], ['order', 'Play order'], ['playback', 'Playback'], ['region', 'Region & VPN'],
@@ -221,17 +239,7 @@ Views.settings = async function settingsView(root) {
       h('div.set-row.stacked', {},
         h('img.tmdb-logo', { src: 'assets/tmdb.svg', alt: 'TMDB', onerror: e => e.target.remove() }),
         h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),
-      h('div.set-row.stacked', {}, h('div.set-label', {}, 'Built on the work of'),
-        h('ul.credits', {},
-          h('li', {}, h('b', {}, 'castlabs/electron-releases'), ' (MIT): Electron with Widevine, the playback engine.'),
-          h('li', {}, h('b', {}, 'hmmhmmhm/aka-browser'), ' (MIT): electron-builder + EVS signing setup.'),
-          h('li', {}, h('b', {}, 'Alex313031/StreamDock'), ' (MIT): streaming-site automation and auto-skip approach.'),
-          h('li', {}, h('b', {}, 'Dreamlinerm/Netflix-Prime-Auto-Skip'), ' (GPL-3.0): Netflix button names (re-implemented, no code copied).'),
-          h('li', {}, h('b', {}, 'ferdium/ferdium-app'), ' (Apache-2.0): per-service recipes, persistent sessions, user-agent cleanup.'),
-          h('li', {}, h('b', {}, 'efenow/watcharoo'), ' & ', h('b', {}, 'AlfreMK/watchwhere'), ': TMDB per-country watch providers.'),
-          h('li', {}, h('b', {}, 'Electronic-Mango/simple-justwatch-python-api'), ' (MIT): JustWatch GraphQL queries, ported to JavaScript.'),
-          h('li', {}, h('b', {}, 'jolpica/jolpica-f1'), ' (Apache-2.0): Formula 1 schedule.'),
-          h('li', {}, 'Full list with licenses: CREDITS.md'))))));
+      creditsRow)));
 
   root.replaceChildren(h('div.page', {},
     h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only.'))),
