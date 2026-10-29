@@ -81,6 +81,8 @@ Views.settings = async function settingsView(root) {
       h('section.panel', {}, h('h3', {}, 'Your services'), h('p.help', {}, 'Switch on the ones you subscribe to. “Log in” opens the official sign-in page once; the app remembers it.'), svcList,
         h('div.field', { style: { marginTop: '14px' } }, h('label', {}, 'Netflix profile to pick automatically'),
           h('input.input', { value: s.netflixProfile, onchange: async e => { await save({ netflixProfile: e.target.value.trim() }); toast('Profile saved'); } })),
+        h('div.toggle-row', {}, h('span', {}, 'Play Apple TV titles in Apple’s TV app', h('br'), h('small', { style: { color: 'var(--text-2)', fontSize: '12px' } }, 'Apple’s “cbcs” encryption isn’t supported by the in-app player in this engine build.')),
+          h('label.switch', {}, h('input', { type: 'checkbox', checked: s.appleTvInTvApp, onchange: e => save({ appleTvInTvApp: e.target.checked }) }), h('span'))),
         h('div.toggle-row', {}, h('span', {}, 'Auto-skip intros and recaps'), h('label.switch', {}, h('input', { type: 'checkbox', checked: s.autoSkip, onchange: e => save({ autoSkip: e.target.checked }) }), h('span'))),
         h('button.btn.btn-danger.btn-sm', { onclick: () => U.modal({ title: 'Sign out of all services?', body: 'This clears every login and cookie in the player.', actions: [{ label: 'Cancel' }, { label: 'Sign out', primary: true, onClick: async () => { await union.services.signOutAll(); toast('Signed out of all services'); } }] }) }, 'Sign out of all services')),
 

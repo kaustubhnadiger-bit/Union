@@ -105,7 +105,8 @@ handle('live:demoTime', () => live.suggestedDemoTime());
 
 handle('play:title', async req => {
   const r = await play.resolve(req);
-  if (r.ok) player.open(r.player);
+  if (r.ok && r.external) await shell.openExternal(r.url); // e.g. Apple's TV app
+  else if (r.ok) player.open(r.player);
   return r;
 });
 handle('play:live', async event => {

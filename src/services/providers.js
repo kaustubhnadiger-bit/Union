@@ -50,6 +50,13 @@ const PROVIDERS = [
     loginUrl: 'https://tv.apple.com/in',
     homeUrl: 'https://tv.apple.com/in',
     searchUrl: q => `https://tv.apple.com/in/search?term=${encodeURIComponent(q)}`,
+    // Apple's TV app on macOS registers the "videos://" scheme (checked in TV.app's Info.plist).
+    // Same path as the web link; affiliate/tracking params dropped, showId/playableId kept.
+    nativeUrl: u => {
+      const url = new URL(u);
+      for (const p of [...url.searchParams.keys()]) if (!['showId', 'playableId'].includes(p)) url.searchParams.delete(p);
+      return `videos://${url.host}${url.pathname}${url.search}`;
+    },
   },
   {
     key: 'fancode',

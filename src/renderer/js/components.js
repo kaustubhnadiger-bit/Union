@@ -94,6 +94,10 @@ window.C = (() => {
     toast(`Finding ${item.title}${season ? ` S${season} E${episode}` : ''}…`, { ms: 2200 });
     try {
       const r = await union.play.title({ type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service });
+      if (r.ok && r.external) {
+        toast(`Opening ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (the in-app player can't decode Apple's encryption yet).`, { ms: 6000 });
+        return;
+      }
       if (r.ok) {
         const p = provider(r.player.service);
         const skipped = (r.skippedSignedOut || []).map(k => provider(k)?.name || k);

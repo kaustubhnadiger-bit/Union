@@ -46,6 +46,11 @@ async function resolve({ type, id, title, season, episode, service }) {
   }
   if (!url) url = provider.searchUrl(title);
 
+  // Apple TV fallback: open the exact title/episode in Apple's TV app (see settings.appleTvInTvApp).
+  if (chosen === 'appletv' && s.appleTvInTvApp && provider.nativeUrl && /tv\.apple\.com/.test(url)) {
+    return { ok: true, external: true, service: chosen, url: provider.nativeUrl(url), source, region: here, skippedSignedOut: candidates.filter(k => signin[k] === false) };
+  }
+
   const titleId = chosen === 'netflix' ? (url.match(/netflix\.com\/(?:title|watch)\/(\d+)/) || [])[1] : undefined;
   return {
     ok: true,
