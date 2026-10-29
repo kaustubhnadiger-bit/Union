@@ -42,12 +42,28 @@ Views.details = async function details(root, type, id) {
     const timer = setInterval(tick, 1000);
     setTimeout(tick, 0);
   }
+  // ＋ My List (watchlist) toggle.
+  const listItem = { type, id, title: d.title, year: d.year, poster: d.poster, backdrop: d.backdrop, genreIds: d.genreIds };
+  const listBtn = h('button.btn.btn-glass.list-btn', {});
+  const setListBtn = inList => { listBtn.textContent = inList ? '✓ In My List' : '＋ My List'; listBtn.classList.toggle('in-list', inList); listBtn.dataset.inList = String(inList); };
+  listBtn.addEventListener('click', async () => {
+    const inList = listBtn.dataset.inList === 'true';
+    if (inList) await union.watchlist.remove(type, id); else await union.watchlist.add(listItem);
+    setListBtn(!inList);
+    U.toast(inList ? `Removed ${d.title} from My List` : `Added ${d.title} to My List`, { ms: 2200 });
+  });
+  setListBtn(false);
+  union.watchlist.has(type, id).then(setListBtn).catch(() => {});
+
+  // Score chips in the header (IMDb · Rotten Tomatoes · Letterboxd), filled in when ratings load.
+  const scoreChips = h('span.score-chips');
+
   const header = h('section.detail-hero', {},
     d.backdrop ? h('img', { src: img(d.backdrop, 'original'), alt: '' }) : null,
     h('div.detail-info', {},
       h('div.hero-kicker', {}, d.genres.map(g => g.name).join(' · ')),
       h('h1.hero-title', {}, d.title),
-      h('div.hero-meta.page-badges', {}, !streamingNow && launch ? h('span.badge.soon', {}, `Coming ${launchAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`) : C.badge(avail, { long: true }), h('span', {}, meta)),
+      h('div.hero-meta.page-badges', {}, !streamingNow && launch ? h('span.badge.soon', {}, `Coming ${launchAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`) : C.badge(avail, { long: true }), h('span', {}, meta), scoreChips),
       d.tagline ? h('div', { style: { fontStyle: 'italic', color: 'var(--text-2)', marginBottom: '10px' } }, d.tagline) : null,
       h('p.hero-overview', { style: { WebkitLineClamp: 4 } }, d.overview),
       h('div.actions', {},
@@ -55,6 +71,7 @@ Views.details = async function details(root, type, id) {
           ? h('button.btn.btn-primary', { disabled: true, title: 'Not out yet' }, `Coming ${launchAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`)
           : h('button.btn.btn-primary', { onclick: () => C.playTitle(item) }, playable ? `▶ Play on ${C.provider(myHere[0])?.name || myHere[0]}` : avail.status === 'vpn' ? '🌍 Play with VPN' : '▶ Play'),
         myHere.length > 1 ? myHere.slice(1).map(k => h('button.btn.btn-glass', { onclick: () => C.playTitle(item, { service: k }), title: signedIn[k] === false ? 'You’re signed out of this service' : '' }, `on ${C.provider(k)?.name}${signedIn[k] === false ? ' (sign in)' : ''}`)) : null,
+        listBtn,
         avail.perCountry?.[region]?.link ? h('button.btn.btn-glass', { onclick: () => union.openExternal(avail.perCountry[region].link) }, 'Open in Browser ↗') : null),
       launchPanel));
 
@@ -98,6 +115,45 @@ Views.details = async function details(root, type, id) {
     h('div.where', {}, whereItems),
     avail.status !== 'available' && avail.vpnCountries.length ? h('p', { style: { color: 'var(--text-2)', fontSize: '12.5px', marginTop: '10px' } },
       'Some subscriptions only work in their home country (for example JioHotstar is India-only), and services may block VPNs.') : null);
+
+  // ---------- ratings & reviews (IMDb, Rotten Tomatoes, Letterboxd) ----------
+  const ratingsBox = h('div.ratings', {}, h('div.rating-card.skeleton'), h('div.rating-card.skeleton'), h('div.rating-card.skeleton'));
+  const reviewsBox = h('div.reviews');
+  main.append(h('h2.section-title', {}, 'Ratings & Reviews'), ratingsBox, reviewsBox);
+  const fmtVotes = n => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}K` : String(n || ''));
+  const link = (label, url) => url ? h('a.rating-link', { href: '#', onclick: e => { e.preventDefault(); union.openExternal(url); } }, label) : null;
+  union.title.ratings(type, id).then(r => {
+    const cards = [];
+    if (r.imdb) cards.push(h('div.rating-card.imdb', {},
+      h('div.rc-brand', {}, 'IMDb'),
+      h('div.rc-score', {}, r.imdb.score ? r.imdb.score.toFixed(1) : '—', h('small', {}, '/10')),
+      h('div.rc-sub', {}, r.imdb.votes ? `${fmtVotes(r.imdb.votes)} ratings` : 'No rating yet'),
+      link('Read IMDb reviews ↗', r.imdb.reviewsUrl)));
+    if (r.rottenTomatoes) cards.push(h('div.rating-card.rt', {},
+      h('div.rc-brand', {}, r.rottenTomatoes.score >= 60 ? '🍅 Rotten Tomatoes' : '🤢 Rotten Tomatoes'),
+      h('div.rc-score', {}, `${r.rottenTomatoes.score}%`),
+      h('div.rc-sub', {}, r.rottenTomatoes.certifiedFresh ? 'Certified Fresh · critics' : 'Tomatometer · critics')));
+    if (r.letterboxd) cards.push(h('div.rating-card.lb', {},
+      h('div.rc-brand', {}, h('span.lb-dots', {}, h('i'), h('i'), h('i')), 'Letterboxd'),
+      h('div.rc-score', {}, r.letterboxd.rating ? r.letterboxd.rating.toFixed(1) : '—', h('small', {}, '/5')),
+      h('div.rc-sub', {}, r.letterboxd.count ? `${fmtVotes(r.letterboxd.count)} ratings` : ''),
+      link('Read Letterboxd reviews ↗', r.letterboxd.reviewsUrl)));
+    ratingsBox.replaceChildren(...(cards.length ? cards : [h('div.row-empty', { style: { padding: 0 } }, 'No ratings found for this title.')]));
+    // Small chips next to the year/rating in the header.
+    scoreChips.replaceChildren(...[
+      r.imdb?.score ? h('span.score-chip.imdb', {}, 'IMDb ', r.imdb.score.toFixed(1)) : null,
+      r.rottenTomatoes ? h('span.score-chip.rt', {}, `🍅 ${r.rottenTomatoes.score}%`) : null,
+      r.letterboxd?.rating ? h('span.score-chip.lb', {}, `Letterboxd ${r.letterboxd.rating.toFixed(1)}`) : null,
+    ].filter(Boolean));
+    const reviews = r.letterboxd?.reviews || [];
+    reviewsBox.replaceChildren(...(reviews.length ? [
+      h('div.reviews-head', {}, 'Popular reviews on Letterboxd'),
+      ...reviews.map(rv => h('div.review', {},
+        h('div.review-top', {}, h('b', {}, rv.author), rv.stars ? h('span.review-stars', {}, rv.stars) : null),
+        h('p', {}, rv.text),
+        link('Read on Letterboxd ↗', rv.url))),
+    ] : r.letterboxdFilmsOnly ? [h('p.review-note', {}, 'Letterboxd covers films only; for shows, see the IMDb reviews.')] : []));
+  }).catch(() => ratingsBox.replaceChildren(h('div.row-empty', { style: { padding: 0 } }, 'Couldn’t load ratings right now.')));
 
   // ---------- seasons + episodes ----------
   if (type === 'tv' && d.seasons.length) {

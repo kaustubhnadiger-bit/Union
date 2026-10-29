@@ -33,7 +33,7 @@ img { display: block; }
 .search { position: relative; }
 .search input {
   width: 230px; height: 34px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip);
-  padding: 0 12px 0 32px; outline: none; font-size: 13.5px; transition: width .3s var(--ease), background .2s;
+  padding: 0 36px 0 32px; outline: none; font-size: 13.5px; transition: width .3s var(--ease), background .2s;
 }
 .search input:focus { width: 300px; background: var(--surface); border-color: var(--text-3); }
 .search::before { content: "⌕"; position: absolute; left: 11px; top: 6px; font-size: 17px; color: var(--text-2); }
@@ -41,7 +41,23 @@ img { display: block; }
 .icon-btn:hover { background: var(--chip-hover); }
 .icon-btn.active { background: var(--chip-on); color: var(--chip-on-text); border-color: transparent; }
 .icon-btn .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--vpn); color: #000; font-size: 11px; font-weight: 700; line-height: 18px; }
-.region-pill { font-size: 13px; font-weight: 500; white-space: nowrap; }
+/* Filter button lives inside the search bar */
+.search .search-filter { position: absolute; right: 4px; top: 4px; width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent; color: var(--text-2); font-size: 13px; display: grid; place-items: center; }
+.search .search-filter:hover { background: var(--chip-hover); color: var(--text); }
+.search .search-filter .count { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--vpn); color: #000; font-size: 10px; font-weight: 700; line-height: 16px; }
+
+/* Country pill: only while a VPN is on — it springs out of the VPN switch ("birth") and tucks back in */
+.vpn-group { display: flex; align-items: center; }
+.region-pill { position: relative; z-index: 0; height: 34px; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden;
+  border-radius: 10px; border: 1px solid transparent; background: var(--chip); color: var(--text); font-size: 13px; font-weight: 600;
+  max-width: 0; padding: 0; margin-left: 0; opacity: 0; transform: translateX(-34px) scale(.35); transform-origin: left center; pointer-events: none;
+  transition: max-width .5s cubic-bezier(.34, 1.56, .64, 1), padding .5s cubic-bezier(.34, 1.56, .64, 1), margin .5s cubic-bezier(.34, 1.56, .64, 1),
+    transform .5s cubic-bezier(.34, 1.56, .64, 1), opacity .25s ease, border-color .4s, box-shadow .4s; }
+.vpn-group.show-country .region-pill { max-width: 190px; padding: 0 12px; margin-left: 8px; opacity: 1; transform: none; pointer-events: auto;
+  border-color: rgba(255, 69, 58, .55); box-shadow: 0 0 14px rgba(255, 69, 58, .22); animation: pill-born .6s cubic-bezier(.34, 1.56, .64, 1); }
+.vpn-group.show-country .vpn-ctl { animation: vpn-push .5s cubic-bezier(.34, 1.56, .64, 1); }
+@keyframes pill-born { 0% { filter: blur(6px); } 60% { filter: blur(0); } 100% { filter: none; } }
+@keyframes vpn-push { 0% { transform: scale(1); } 35% { transform: scale(.94); } 100% { transform: scale(1); } }
 .icon-sm { min-width: 30px; height: 30px; padding: 0 8px; font-size: 13px; }
 
 /* VPN switch in the nav: the word VPN glows red when on, plain when off */
@@ -76,6 +92,38 @@ img { display: block; }
 .country-chip.on { background: var(--chip-on); color: var(--chip-on-text); border-color: transparent; }
 .country-chip .cc-flag { font-size: 22px; line-height: 1; }
 
+/* Ratings & reviews */
+.score-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.score-chip { height: 22px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; background: rgba(28,28,30,.75); color: #fff; }
+.score-chip.imdb { background: #f5c518; color: #000; }
+.score-chip.lb { background: rgba(20, 24, 28, .85); color: #40bcf4; }
+.ratings { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; }
+.rating-card { min-height: 128px; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; }
+.rc-brand { font-size: 12.5px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+.rating-card.imdb .rc-brand { color: #000; background: #f5c518; align-self: flex-start; padding: 2px 7px; border-radius: 5px; letter-spacing: .3px; }
+.rating-card.rt .rc-brand { color: #fa320a; }
+.rating-card.lb .rc-brand { color: var(--text); }
+.lb-dots { display: inline-flex; gap: 2px; }
+.lb-dots i { width: 9px; height: 9px; border-radius: 50%; }
+.lb-dots i:nth-child(1) { background: #ff8000; } .lb-dots i:nth-child(2) { background: #00e054; } .lb-dots i:nth-child(3) { background: #40bcf4; }
+.rc-score { font-size: 30px; font-weight: 800; letter-spacing: -.5px; }
+.rc-score small { font-size: 14px; color: var(--text-2); font-weight: 600; margin-left: 2px; }
+.rc-sub { color: var(--text-2); font-size: 12.5px; }
+.rating-link { color: var(--vpn); font-size: 12.5px; font-weight: 600; text-decoration: none; margin-top: auto; }
+.rating-link:hover { text-decoration: underline; }
+:root[data-theme="light"] .rating-link { color: #0a6fb5; }
+.reviews { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.reviews-head { font-size: 13px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: .8px; }
+.review { padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); }
+.review-top { display: flex; align-items: center; gap: 10px; }
+.review-stars { color: #00e054; font-size: 13px; letter-spacing: 1px; }
+.review p { margin: 6px 0 8px; font-size: 14px; line-height: 1.5; }
+.review-note { color: var(--text-2); font-size: 13px; }
+.list-btn.in-list { background: var(--chip-on); color: var(--chip-on-text); }
+.mylist-seg { min-width: 520px; }
+.list-remove { position: absolute; top: 8px; right: 8px; z-index: 3; opacity: 0; }
+.card:hover .list-remove { opacity: 1; }
+
 /* Details: title only available in countries your VPN can't switch to */
 .vpn-unsupported { margin-top: 18px; max-width: 640px; display: flex; gap: 14px; align-items: flex-start; padding: 16px 18px; border-radius: 14px;
   background: rgba(255, 59, 48, .16); border: 1.5px solid rgba(255, 69, 58, .75); box-shadow: 0 0 24px rgba(255, 59, 48, .18); }
@@ -99,7 +147,6 @@ img { display: block; }
 .connect-veil .cv-sub { color: #a1a1a6; font-size: 13.5px; }
 .btn-cancel { height: 40px; padding: 0 28px; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 600; font-size: 15px; margin-top: 6px; }
 .btn-cancel:hover { transform: scale(1.04); }
-.region-pill.away { border-color: var(--vpn); color: var(--vpn); }
 .demo-chip { background: var(--warn); color: #000; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 800; letter-spacing: .6px; }
 
 main { padding-top: var(--nav-h); min-height: 100vh; }

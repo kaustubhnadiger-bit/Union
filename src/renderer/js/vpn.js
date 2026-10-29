@@ -15,6 +15,7 @@ window.V = (() => {
     ctl.classList.toggle('on', on);
     ctl.classList.toggle('busy', busy);
     toggleBtn.setAttribute('aria-checked', String(on));
+    window.App?.renderRegion?.(); // country pill pops out / tucks back in with the switch
     toggleBtn.title = on ? `VPN on: ${countryName(st.country)}${st.server ? ` · ${st.server.city}` : ''}. Click to turn off.` : st?.hasCredentials
       ? `VPN off. Click to connect to ${countryName(st.country)}.` : 'VPN off. Add your NordVPN login in Settings first.';
     if (!pop.classList.contains('hidden')) renderPop();

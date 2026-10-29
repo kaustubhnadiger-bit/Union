@@ -9,25 +9,22 @@ window.App = (() => {
     const mode = choice === 'system' ? (media.matches ? 'dark' : 'light') : choice;
     document.documentElement.dataset.theme = mode;
   }
-  media.addEventListener('change', () => applyTheme());
-  document.getElementById('themeBtn').addEventListener('click', async () => {
-    const order = ['dark', 'light', 'system'];
-    const next = order[(order.indexOf(state.settings.theme) + 1) % order.length];
-    U.set({ settings: await union.settings.set({ theme: next }) });
-    applyTheme(next);
-    // Keep Settings → Appearance in step if it's on screen.
-    document.querySelectorAll('[data-theme-choice]').forEach(b => b.classList.toggle('on', b.dataset.themeChoice === next));
-    toast(`Theme: ${next[0].toUpperCase()}${next.slice(1)}`, { ms: 1500 });
-  });
+  media.addEventListener('change', () => applyTheme()); // theme is chosen in Settings → Appearance
 
   // ---------- nav chrome ----------
+  // The country pill only shows while a VPN is on (Union's switch, or a VPN app that moved you
+  // abroad); it pops out of the VPN switch. See .vpn-group.show-country in app.css.
   function renderRegion() {
     const pill = document.getElementById('regionPill');
-    const c = state.region?.country;
+    const vpnState = window.V?.status();
     const home = state.settings?.homeCountry;
-    pill.textContent = c ? `${flag(c)} ${c === home ? countryName(c) : `${c} · VPN`}` : `${flag(home)} ${home || '…'}`;
-    pill.classList.toggle('away', Boolean(c && home && c !== home));
-    pill.title = c ? `Detected: ${countryName(c)}${state.region?.city ? ` (${state.region.city})` : ''}. Click to re-check.` : 'Detecting your country…';
+    const detected = state.region?.country;
+    const c = vpnState?.on ? vpnState.country : detected;
+    const show = Boolean(vpnState?.on || (detected && home && detected !== home));
+    pill.textContent = c ? `${flag(c)} ${countryName(c)}` : '';
+    pill.title = c ? `You appear to be in ${countryName(c)}${state.region?.city ? ` (${state.region.city})` : ''}. Click to re-check.` : '';
+    pill.setAttribute('aria-hidden', String(!show));
+    document.getElementById('vpnGroup').classList.toggle('show-country', show);
   }
   document.getElementById('regionPill').addEventListener('click', async () => {
     const r = await union.region.detect(true);
@@ -82,6 +79,7 @@ window.App = (() => {
         await Views.search(view, q);
       } else if (name === 'title') await Views.details(view, a, Number(b));
       else if (name === 'live') await Views.live(view);
+      else if (name === 'list') await Views.mylist(view);
       else if (name === 'settings') { await Views.settings(view); setTimeout(scrollToSection, 50); }
       else location.hash = '#/home';
     } catch (e) {
@@ -91,7 +89,10 @@ window.App = (() => {
   window.addEventListener('hashchange', route);
   document.addEventListener('click', e => {
     const r = e.target.closest('[data-route]');
-    if (r) location.hash = r.dataset.route;
+    if (!r) return;
+    // Pressing the tab you're already on scrolls back to the top (a new tab starts at the top anyway).
+    if (location.hash === r.dataset.route) window.scrollTo({ top: 0, behavior: 'smooth' });
+    else location.hash = r.dataset.route;
   });
 
   // ---------- search ----------
@@ -155,5 +156,5 @@ window.App = (() => {
   }
   boot();
 
-  return { applyTheme, refreshChrome, route, openSettings };
+  return { applyTheme, refreshChrome, route, openSettings, renderRegion };
 })();

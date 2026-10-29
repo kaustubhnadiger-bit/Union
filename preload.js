@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('union', {
     details: (type, id) => call('title:details', type, id),
     season: (id, n) => call('title:season', id, n),
     availability: (type, id) => call('title:availability', type, id),
+    ratings: (type, id) => call('title:ratings', type, id),
   },
   region: { detect: force => call('region:detect', force), onChange: fn => on('region:changed', fn) },
   vpn: {
@@ -47,6 +48,13 @@ contextBridge.exposeInMainWorld('union', {
     remove: (type, id) => call('history:remove', type, id),
     clear: () => call('history:clear'),
     onChange: fn => on('history:changed', fn),
+  },
+  watchlist: {
+    list: () => call('watchlist:list'),
+    has: (type, id) => call('watchlist:has', type, id),
+    add: item => call('watchlist:add', item),
+    remove: (type, id) => call('watchlist:remove', type, id),
+    onChange: fn => on('watchlist:changed', fn),
   },
   openExternal: url => call('shell:open', url),
 });

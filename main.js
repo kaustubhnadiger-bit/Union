@@ -17,6 +17,8 @@ const auth = require('./src/services/auth');
 const history = require('./src/services/history');
 const upcoming = require('./src/services/upcoming');
 const progress = require('./src/services/progress');
+const ratings = require('./src/services/ratings');
+const watchlist = require('./src/services/watchlist');
 
 app.setName('Union');
 // The app used to be called "The Union". Keep its data folder (logins, settings, Continue
@@ -117,6 +119,13 @@ handle('title:details', async (type, id) => {
   return { ...d, launch: upcoming.launchFor(d) }; // upcoming premiere / season / release, if any
 });
 handle('upcoming:list', () => upcoming.list());
+handle('title:ratings', (type, id) => ratings.forTitle(type, id));
+
+// My List: saved titles, returned with today's availability so the tab can group them.
+handle('watchlist:list', async () => region.annotate(watchlist.list()));
+handle('watchlist:has', (type, id) => watchlist.has(type, id));
+handle('watchlist:add', item => { const l = watchlist.add(item); send('watchlist:changed', l); return l; });
+handle('watchlist:remove', (type, id) => { const l = watchlist.remove(type, id); send('watchlist:changed', l); return l; });
 handle('play:order', () => ({ recommended: play.RECOMMENDED, effective: play.playOrder() }));
 handle('title:season', (id, n) => tmdb.season(id, n));
 handle('title:availability', (type, id) => region.forTitle(type, id));
