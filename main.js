@@ -65,9 +65,9 @@ player.setEventHandler(evt => {
   }
   // Episode + position tracking (saved in history.json); a finished show leaves Continue Watching.
   if (evt.type === 'progress') {
-    progress.onProgress(evt).then(r => {
+    progress.onProgress(evt).then(async r => {
       if (!r.changed) return;
-      send('history:changed', history.list());
+      send('history:changed', await historyWithArt());
       if (r.removed) send('player:event', { type: 'finished-title', title: r.entry?.title, service: evt.service });
     }).catch(err => console.error('[progress]', err));
   }
@@ -154,10 +154,20 @@ handle('services:signOutAll', async () => {
 });
 handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
 handle('player:close', () => player.close());
-// Fills in artwork for entries saved without it (and remembers it), so every card has a picture.
+// Every card looks the same ("S1 E2 · Half Loop"): fill in missing artwork and missing or junk
+// episode names (page-title scraps like "on JioHotstar") from TMDB, and remember them.
+const JUNK_NAME = /\b(jio ?hotstar|hotstar|netflix|prime video|apple tv|disney)\b|^on\s/i;
 async function historyWithArt() {
-  for (const e of history.list().filter(x => !x.backdrop && !x.poster)) {
-    try { const d = await tmdb.details(e.type, e.id); history.update(e.type, e.id, { backdrop: d.backdrop, poster: d.poster }); } catch { /* offline: try next time */ }
+  for (const e of history.list()) {
+    const patch = {};
+    try {
+      if (!e.backdrop && !e.poster) { const d = await tmdb.details(e.type, e.id); Object.assign(patch, { backdrop: d.backdrop, poster: d.poster }); }
+      if (e.type === 'tv' && e.season && e.episode && (!e.episodeName || JUNK_NAME.test(e.episodeName))) {
+        const s = await tmdb.season(e.id, e.season);
+        patch.episodeName = s.episodes.find(x => x.number === e.episode)?.name || null;
+      }
+    } catch { /* offline: try next time */ }
+    if (Object.keys(patch).length) history.update(e.type, e.id, patch);
   }
   return history.list();
 }

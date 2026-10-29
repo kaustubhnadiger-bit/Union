@@ -43,13 +43,39 @@ async function episodeForUrl(ref, title, url) {
   return found;
 }
 
+// TMDB's name for an episode (page titles give junk like "on JioHotstar"). Cached.
+const nameCache = new Map();
+async function tmdbEpisodeName(id, season, episode) {
+  const key = `${id}:${season}`;
+  if (!nameCache.has(key)) nameCache.set(key, tmdb.season(id, season).catch(() => null));
+  const s = await nameCache.get(key);
+  return s?.episodes.find(e => e.number === episode)?.name || null;
+}
+
+// Clips shorter than this are ads, intros or previews, not the episode itself.
+const MIN_REAL_DURATION = 120;
+
+// Reports are handled strictly one after another: a slow lookup for an older report must never
+// overwrite a newer one (that once saved an ad's 12/20s over the real episode's position).
+let queue = Promise.resolve();
+function onProgress(evt) {
+  const run = queue.then(() => handle(evt));
+  queue = run.catch(() => {});
+  return run;
+}
+
 // Returns { changed, removed, entry }.
-async function onProgress(evt) {
+async function handle(evt) {
   const { tmdb: ref } = evt;
   if (!ref) return { changed: false };
   const entry = history.list().find(e => e.type === ref.type && e.id === Number(ref.id));
   if (!entry) return { changed: false };
   if (ref.type === 'tv' && !evt.season) Object.assign(evt, await episodeForUrl(ref, evt.title || entry.title, evt.url) || {});
+  // Netflix gives real episode titles; for others use TMDB's.
+  if (ref.type === 'tv' && evt.season && evt.episode && evt.service !== 'netflix') {
+    evt.name = await tmdbEpisodeName(ref.id, evt.season, evt.episode) || null;
+  }
+  if (evt.d && evt.d < MIN_REAL_DURATION) { evt.t = null; evt.d = null; evt.ended = false; }
 
   const patch = { progressAt: new Date().toISOString() };
   if (evt.t != null && evt.d) { patch.position = evt.t; patch.duration = evt.d; }
