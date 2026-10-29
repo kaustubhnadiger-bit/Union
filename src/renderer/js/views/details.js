@@ -61,7 +61,7 @@ Views.details = async function details(root, type, id) {
       try {
         const s = await union.title.season(id, n);
         epList.replaceChildren(...s.episodes.map(e => h('div.ep', { onclick: ev => { if (ev.target.closest('.ep-still')) return; ev.currentTarget.classList.toggle('expanded'); } },
-          h('div.ep-still', { onclick: () => C.playTitle(item, { season: n, episode: e.number }), title: `Play S${n} E${e.number}` },
+          h('div.ep-still', { onclick: () => C.playTitle(item, { season: n, episode: e.number, episodeName: e.name }), title: `Play S${n} E${e.number}` },
             e.still ? h('img', { src: img(e.still, 'w300'), alt: '', loading: 'lazy' }) : null, h('div.ep-play', {}, h('span', {}, '▶'))),
           h('div', {},
             h('div.ep-num', {}, `Episode ${e.number}`),

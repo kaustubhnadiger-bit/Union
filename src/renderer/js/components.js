@@ -43,6 +43,24 @@ window.C = (() => {
       h('div.card-meta', {}, h('span', {}, [item.type === 'tv' ? 'TV Show' : 'Movie', item.year].filter(Boolean).join(' · ')), item.rating ? h('span', {}, `★ ${item.rating.toFixed(1)}`) : null));
   }
 
+  // Continue Watching card: click resumes the exact episode on the same service.
+  function continueCard(entry, { onRemove } = {}) {
+    const item = { type: entry.type, id: entry.id, title: entry.title, poster: entry.poster, backdrop: entry.backdrop };
+    const where = entry.season ? `S${entry.season} E${entry.episode}${entry.episodeName ? ` · ${entry.episodeName}` : ''}` : (entry.type === 'movie' ? 'Movie' : 'TV Show');
+    const resume = () => playTitle(item, { season: entry.season || undefined, episode: entry.episode || undefined, episodeName: entry.episodeName || undefined, service: entry.service });
+    const src = img(entry.backdrop || entry.poster, 'w780');
+    return h('div.card.continue', { onclick: resume, title: `Resume ${entry.title} ${where}` },
+      h('div.card-img', {},
+        src ? h('img', { src, alt: '', loading: 'lazy' }) : null,
+        h('div.card-top', {}, h('div.logos', {}, entry.service ? logo(entry.service) : null),
+          h('div.card-actions', {},
+            h('button.mini', { title: 'Details', onclick: e => { e.stopPropagation(); location.hash = `#/title/${entry.type}/${entry.id}`; } }, 'ⓘ'),
+            h('button.mini', { title: 'Remove from Continue Watching', onclick: e => { e.stopPropagation(); onRemove?.(entry); } }, '✕'))),
+        h('div.resume-icon', {}, h('span', {}, '▶')),
+        h('div.card-title', {}, entry.title, h('div.card-sub', {}, where))),
+      h('div.card-meta', {}, h('span', {}, `${provider(entry.service)?.name || entry.service}${entry.external ? ' · TV app' : ''}`), h('span', {}, U.ago(entry.playedAt))));
+  }
+
   function skeletonCards(n = 6, poster = false) {
     return Array.from({ length: n }, () => h(`div.card${poster ? '.poster' : ''}`, {}, h('div.card-img.skeleton')));
   }
@@ -90,10 +108,13 @@ window.C = (() => {
   }
 
   // ---------- Play flow (shared by hero, details, episodes) ----------
-  async function playTitle(item, { season, episode, service } = {}) {
+  async function playTitle(item, { season, episode, service, episodeName } = {}) {
     toast(`Finding ${item.title}${season ? ` S${season} E${episode}` : ''}…`, { ms: 2200 });
     try {
-      const r = await union.play.title({ type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service });
+      const r = await union.play.title({
+        type: item.type, id: item.id, title: item.title, year: item.year, season, episode, service,
+        episodeName, poster: item.poster, backdrop: item.backdrop, // saved for Continue Watching
+      });
       if (r.ok && r.external) {
         toast(`Playing ${item.title}${season ? ` S${season} E${episode}` : ''} in Apple's TV app (the in-app player can't decode Apple's encryption yet).`, { ms: 6000 });
         return;
@@ -154,5 +175,5 @@ window.C = (() => {
     modal({ title: `🌍 Needs VPN · try ${flag(best)} ${countryName(best)}`, body, actions });
   }
 
-  return { logo, badge, card, row, hero, playTitle, skeletonCards, provider };
+  return { logo, badge, card, continueCard, row, hero, playTitle, skeletonCards, provider };
 })();

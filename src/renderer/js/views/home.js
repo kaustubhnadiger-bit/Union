@@ -7,7 +7,19 @@ Views.home = async function home(root) {
 
   const heroSlot = h('div.hero.skeleton');
   const liveSlot = h('div');
-  page.append(heroSlot, liveSlot);
+  const continueSlot = h('div');
+  page.append(heroSlot, continueSlot, liveSlot);
+
+  // "Continue Watching": your recently played episodes/movies, newest first (saved on this Mac).
+  const renderContinue = entries => {
+    const remove = async entry => renderContinue(await union.history.remove(entry.type, entry.id));
+    continueSlot.replaceChildren(...(entries.length ? [C.row('Continue Watching', () => entries, {
+      sub: `${entries.length} recently played`,
+      render: e => C.continueCard(e, { onRemove: remove }),
+    })] : []));
+  };
+  union.history.list().then(renderContinue).catch(() => {});
+  const stopWatching = union.history.onChange(entries => { if (page.isConnected) renderContinue(entries); else stopWatching(); });
 
   // "Live Now" row first, only when something is live.
   union.live.list().then(data => {

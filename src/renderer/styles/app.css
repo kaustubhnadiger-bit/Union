@@ -102,6 +102,17 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .card.poster .card-img::after { background: linear-gradient(0deg, rgba(0,0,0,.55), transparent 35%); }
 .card.poster .card-title { font-size: 14px; }
 
+/* continue watching */
+.card.continue .card-title { bottom: 10px; }
+.card-sub { font-size: 12.5px; font-weight: 500; opacity: .85; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card-actions { display: flex; gap: 5px; opacity: 0; transition: opacity .2s; }
+.card:hover .card-actions { opacity: 1; }
+.mini { width: 26px; height: 26px; border-radius: 50%; border: 0; background: rgba(20, 20, 22, .75); color: #fff; font-size: 12px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.mini:hover { background: rgba(60, 60, 64, .9); }
+.resume-icon { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; opacity: 0; transition: opacity .2s; }
+.resume-icon span { width: 52px; height: 52px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #000; display: grid; place-items: center; font-size: 19px; padding-left: 3px; box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+.card.continue:hover .resume-icon { opacity: 1; }
+
 /* service logos + availability badges */
 .logos { display: flex; gap: 4px; }
 .logo { width: 24px; height: 24px; border-radius: 6px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.4); background: #222; flex: 0 0 auto; }

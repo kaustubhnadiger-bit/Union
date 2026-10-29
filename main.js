@@ -14,6 +14,7 @@ const vpn = require('./src/services/vpn');
 const play = require('./src/services/play');
 const player = require('./src/player/playerWindow');
 const auth = require('./src/services/auth');
+const history = require('./src/services/history');
 
 app.setName('The Union');
 let mainWindow = null;
@@ -107,6 +108,10 @@ handle('play:title', async req => {
   const r = await play.resolve(req);
   if (r.ok && r.external) await shell.openExternal(r.url); // e.g. Apple's TV app
   else if (r.ok) player.open(r.player);
+  if (r.ok) {
+    history.record({ ...req, service: r.external ? r.service : r.player.service, external: Boolean(r.external) });
+    send('history:changed', history.list());
+  }
   return r;
 });
 handle('play:live', async event => {
@@ -129,6 +134,9 @@ handle('services:signOutAll', async () => {
 });
 handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
 handle('player:close', () => player.close());
+handle('history:list', () => history.list());
+handle('history:remove', (type, id) => history.remove(type, id));
+handle('history:clear', () => history.clear());
 handle('shell:open', url => {
   if (!/^https:\/\//.test(url)) throw new Error('Only https links can be opened');
   return shell.openExternal(url);

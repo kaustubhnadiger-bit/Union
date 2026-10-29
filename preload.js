@@ -32,5 +32,11 @@ contextBridge.exposeInMainWorld('union', {
   live: { list: () => call('live:list'), demoTime: () => call('live:demoTime') },
   play: { title: req => call('play:title', req), live: ev => call('play:live', ev), close: () => call('player:close'), onEvent: fn => on('player:event', fn) },
   services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status') },
+  history: {
+    list: () => call('history:list'),
+    remove: (type, id) => call('history:remove', type, id),
+    clear: () => call('history:clear'),
+    onChange: fn => on('history:changed', fn),
+  },
   openExternal: url => call('shell:open', url),
 });

@@ -37,6 +37,14 @@ window.U = (() => {
     const m = Math.floor(ms / 60000), d = Math.floor(m / 1440), hrs = Math.floor((m % 1440) / 60), mins = m % 60;
     return d ? `${d}d ${hrs}h` : hrs ? `${hrs}h ${mins}m` : `${mins}m`;
   }
+  function ago(iso) {
+    const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+    if (s < 60) return 'just now';
+    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+    if (s < 7 * 86400) return `${Math.floor(s / 86400)}d ago`;
+    return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  }
   const runtime = m => (m ? (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`) : '');
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
@@ -64,5 +72,5 @@ window.U = (() => {
   const set = patch => { Object.assign(state, patch); subs.forEach(fn => fn(state)); };
   const subscribe = fn => { subs.add(fn); return () => subs.delete(fn); };
 
-  return { img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, runtime, debounce, toast, modal, state, set, subscribe };
+  return { img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
 })();
