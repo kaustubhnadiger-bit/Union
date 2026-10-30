@@ -20,3 +20,6 @@ Union-Presentation-Script.pdf
 
 # TMDB key copied into the signed app at build time (scripts/bundle-tmdb-key.js). Never commit.
 src/services/bundled-key.json
+
+# DMG installers (npm run dist:dmg)
+release/

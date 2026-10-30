@@ -9,7 +9,7 @@
   "scripts": {
     "start": "electron .",
     "dist": "node scripts/bundle-tmdb-key.js && electron-builder --mac --dir --arm64",
-    "dist:dmg": "node scripts/bundle-tmdb-key.js && electron-builder --mac dmg --arm64",
+    "dist:dmg": "node scripts/bundle-tmdb-key.js && electron-builder --mac dmg --arm64 -c.directories.output=release",
     "evs:signup": "python3 -m castlabs_evs.account signup",
     "evs:verify": "python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64"
   },
@@ -34,6 +34,27 @@
       "category": "public.app-category.entertainment",
       "identity": null,
       "hardenedRuntime": false
+    },
+    "dmg": {
+      "title": "Union",
+      "background": "build/background.png",
+      "iconSize": 100,
+      "window": {
+        "width": 600,
+        "height": 400
+      },
+      "contents": [
+        {
+          "x": 150,
+          "y": 195
+        },
+        {
+          "x": 450,
+          "y": 195,
+          "type": "link",
+          "path": "/Applications"
+        }
+      ]
     }
   },
   "devDependencies": {
