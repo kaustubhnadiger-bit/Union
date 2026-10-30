@@ -49,7 +49,10 @@ window.Setup = (() => {
           const input = h('input.input.setup-input', { type: 'password', placeholder: 'Paste your TMDB API Read Access Token', spellcheck: 'false', autocomplete: 'off' });
           const line = h('div.setup-status', {}, tokenOk ? '✓ Connected' : '');
           const check = async () => {
-            if (!input.value.trim()) return;
+            const v = input.value.trim();
+            if (!v) return;
+            // The short 32-character "API Key" is the wrong one; Union needs the long token (starts with "eyJ").
+            if (/^[0-9a-f]{32}$/i.test(v)) { line.textContent = '✕ That’s the short “API Key”. Copy the long “API Read Access Token” (it starts with eyJ) instead.'; return; }
             line.textContent = 'Checking…';
             try {
               await save({ tmdbToken: input.value.trim() });
@@ -57,9 +60,14 @@ window.Setup = (() => {
               tokenOk = true; input.value = ''; render();
             } catch (e) { line.textContent = `✕ ${e.message}`; }
           };
+          const link = (label, url) => h('a.setup-link', { href: '#', onclick: e => { e.preventDefault(); union.openExternal(url); } }, label, ' ↗');
           return [
-            ...head('Connect TMDB', 'Union gets posters, episodes and where-to-watch from TMDB, the free movie database. Make a free account, then copy your “API Read Access Token”.'),
-            h('button.btn.btn-glass.btn-sm', { onclick: () => union.openExternal('https://www.themoviedb.org/settings/api') }, 'Open TMDB API settings ↗'),
+            ...head('Connect TMDB', 'Union gets posters, episodes and where-to-watch from TMDB, the free movie database. You need a free key once; it takes about two minutes.'),
+            h('ol.setup-steps', {},
+              h('li', {}, 'Create a free TMDB account: ', link('themoviedb.org/signup', 'https://www.themoviedb.org/signup'), ', then confirm your email.'),
+              h('li', {}, 'Open your API settings: ', link('themoviedb.org/settings/api', 'https://www.themoviedb.org/settings/api'), '. If you have no key yet, click “Create”, choose “Developer”, accept the terms and fill in the short form (Application name: Union, Type: Personal / education).'),
+              h('li', {}, 'On the same page, copy the long ', h('b', {}, 'API Read Access Token'), ' (it starts with ', h('code', {}, 'eyJ'), '), not the shorter “API Key”.'),
+              h('li', {}, 'Paste it below and press ', h('b', {}, 'Check'), '.')),
             h('div.setup-row', {}, input, h('button.btn.btn-glass', { onclick: check }, 'Check')),
             line,
             foot({ label: 'Continue', onClick: next }, { disabled: !tokenOk }),

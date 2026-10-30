@@ -535,3 +535,9 @@ body.first-run .nav, body.first-run main { visibility: hidden; }
 .setup-foot .btn[disabled] { opacity: .4; pointer-events: none; }
 .delete-list { margin: 6px 0 0; padding-left: 20px; color: var(--text-2); font-size: 14px; line-height: 1.7; }
 .setup-foot .grow, .setup-item .grow { flex: 1; min-width: 0; }
+.setup-steps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 10px; color: var(--text-2); font-size: 14.5px; line-height: 1.5; }
+.setup-steps b { color: var(--text); }
+.setup-steps code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; padding: 1px 5px; border-radius: 5px; background: var(--chip); color: var(--text); }
+.setup-link { color: var(--vpn); font-weight: 600; text-decoration: none; }
+.setup-link:hover { text-decoration: underline; }
+:root[data-theme="light"] .setup-link { color: #0a6fb5; }
