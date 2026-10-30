@@ -1,0 +1,25 @@
+If your Mac says "Union can't be opened"
+========================================
+
+1. First drag Union into Applications (in the installer window).
+
+2. Open Terminal: press Cmd + Space, type Terminal, press Return.
+
+3. Copy this line, paste it into Terminal and press Return:
+
+   xattr -dr com.apple.quarantine /Applications/Union.app
+
+4. Nothing is printed. That means it worked. Now open Union from Applications.
+
+Why this is needed: macOS marks apps that arrive from WhatsApp, a browser or AirDrop as
+"downloaded from the internet", and it sometimes refuses apps that aren't sold through
+Apple. This line only removes that mark from Union, nothing else on your Mac.
+
+
+If instead your Mac says Apple "could not verify" Union
+=======================================================
+
+Open System Settings > Privacy & Security, scroll down to the Security heading and click
+"Open Anyway" next to Union. (The button only appears after you've tried to open Union once.)
+
+Union runs on Macs with Apple Silicon (M1, M2, M3, M4). Apple menu > About This Mac shows the chip.
