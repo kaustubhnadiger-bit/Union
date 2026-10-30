@@ -100,7 +100,7 @@ window.Setup = (() => {
               st[k] ? h('span.setup-ok', {}, '✓ Signed in') : h('button.btn.btn-glass.btn-sm', { onclick: () => union.services.login(k) }, 'Log in'))));
           };
           fill();
-          const stop = union.play.onEvent(e => { if (e.type === 'logged-in' || e.type === 'closed') fill(); });
+          const stop = union.play.onEvent(e => { if (e.type === 'logged-in' || e.type === 'signed-in' || e.type === 'closed') fill(); });
           const go = fn => () => { stop?.(); fn(); };
           return [
             ...head('Sign in', 'Log in once on each service’s own page; Union remembers it. You can skip this and log in later from Settings.'),

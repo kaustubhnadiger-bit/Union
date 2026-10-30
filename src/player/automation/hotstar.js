@@ -6,6 +6,9 @@ module.exports = function hotstar(c) {
   const page = bodyText();
 
   if (q('input[type="tel"]') && /log ?in|sign ?up|mobile number|otp/i.test(page)) return { login: true };
+  // JioHotstar gives guests the same cookies as members, so auth.js can't tell; the site's own
+  // localStorage flag can ({"value":"LOGGEDIN"}, checked 31 Oct on Windows). Value never leaves the page.
+  try { if (JSON.parse(localStorage.getItem('loginState') || '{}').value === 'LOGGEDIN') c.once('signed-in', () => c.report('signed-in')); } catch { /* not JSON: ignore */ }
   if (/VPN|proxy/i.test(page) && /not available|detected|disable/i.test(page)) return { error: 'vpn' };
   if (/not available in your (region|country)/i.test(page)) return { error: 'region' };
   if (/DRM|playback error|unable to play|device is not supported/i.test(page) && !c.isPlaying()) return { error: 'drm' };
