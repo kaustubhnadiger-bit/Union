@@ -51,6 +51,7 @@ Views.settings = async function settingsView(root) {
         const cur = new Set(U.state.settings.myServices);
         on ? cur.add(p.key) : cur.delete(p.key);
         await save({ myServices: [...cur] });
+        renderOrder(); // the Play order list only shows switched-on services
         toast(`${p.name} ${on ? 'added to' : 'removed from'} your services`);
       })))));
 
@@ -111,13 +112,16 @@ Views.settings = async function settingsView(root) {
         h('div', {}, h('b', {}, title), h('div.order-sub', {}, sub)),
         mode === which ? h('span.badge.in-use', {}, '✓ In use') : h('button.btn.btn-glass.btn-sm', { onclick: () => useMode(which) }, 'Use this')),
       body);
-    const recList = h('ol.order-list', {}, orderInfo.recommended.map((r, i) => h('li.order-row', {},
+    const on = k => (U.state.settings?.myServices || []).includes(k);
+    const shown = custom.filter(on); // switched-off services keep their place but aren't listed
+    const recList = h('ol.order-list', {}, orderInfo.recommended.filter(r => on(r.key)).map((r, i) => h('li.order-row', {},
       h('span.order-num', {}, i + 1), C.logo(r.key), h('div.grow', {}, h('b', {}, C.provider(r.key)?.name), h('small', {}, r.reason)))));
-    const customList = h('ol.order-list', {}, custom.map((k, i) => h('li.order-row.drag-row', { title: 'Drag to reorder' },
+    const customList = h('ol.order-list', {}, shown.map((k, i) => h('li.order-row.drag-row', { title: 'Drag to reorder' },
       h('span.order-num', {}, i + 1), C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name)), h('span.grip', {}, '⠿'))));
     sortable(customList, (from, to) => {
-      const [k] = custom.splice(from, 1);
-      custom.splice(to, 0, k);
+      const k = shown[from], target = shown[to];
+      custom.splice(custom.indexOf(k), 1);
+      custom.splice(custom.indexOf(target) + (to > from ? 1 : 0), 0, k);
       useMode('custom', false).then(() => toast(`${C.provider(k)?.name} moved to #${to + 1}. Play uses your order`, { ms: 2200 }));
     });
     orderBox.replaceChildren(

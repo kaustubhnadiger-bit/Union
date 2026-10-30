@@ -3,7 +3,7 @@
 const { session } = require('electron');
 const settings = require('./settings');
 const tmdb = require('./tmdb');
-const { keyForProviderId } = require('./providers');
+const { keyForProviderId, PROVIDERS } = require('./providers');
 
 // Countries we suggest first when a VPN is needed (common VPN/proxy locations).
 const PREFERRED = ['US', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'SG', 'NL', 'AE', 'CH', 'IE', 'NZ', 'ES', 'IT', 'SE', 'KR', 'BR', 'MX'];
@@ -38,6 +38,10 @@ function currentRegion() { return detected.country || settings.get().homeCountry
 // Turns TMDB's { IN: {flatrate:[...]}, US: {...} } into a decision for this user.
 function availability(results, { region = currentRegion(), myServices = settings.get().myServices } = {}) {
   const mine = new Set(myServices);
+  // Services you switched off in Settings are left out completely, including their add-on
+  // channels and stores (e.g. Prime off → no "Sony Pictures Amazon Channel", no "Amazon Video").
+  const off = PROVIDERS.filter(p => !mine.has(p.key));
+  const hidden = name => off.some(p => p.brand.test(name || ''));
   const perCountry = {}; // country -> { mine: [keys], others: [names], rentBuy: [names] }
   for (const [country, r] of Object.entries(results || {})) {
     const entry = { mine: new Set(), others: new Set(), rentBuy: new Set() };
@@ -45,10 +49,10 @@ function availability(results, { region = currentRegion(), myServices = settings
       for (const p of r[kind] || []) {
         const key = keyForProviderId(p.provider_id);
         if (key && mine.has(key)) entry.mine.add(key);
-        else entry.others.add(key || p.provider_name);
+        else if (!key && !hidden(p.provider_name)) entry.others.add(p.provider_name);
       }
     }
-    for (const p of [...(r.rent || []), ...(r.buy || [])]) entry.rentBuy.add(p.provider_name);
+    for (const p of [...(r.rent || []), ...(r.buy || [])]) if (!hidden(p.provider_name)) entry.rentBuy.add(p.provider_name);
     perCountry[country] = { mine: [...entry.mine], others: [...entry.others], rentBuy: [...entry.rentBuy], link: r.link };
   }
 

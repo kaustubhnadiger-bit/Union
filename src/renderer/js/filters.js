@@ -1,4 +1,4 @@
-// Filter sheet: Type · Genre · Streaming service · Only my services · VPN.
+// Filter sheet: Type · Watch (VPN) · Streaming service · Genre. Only services switched on in Settings appear.
 window.F = (() => {
   const { h, state, set } = U;
   const DEFAULT = { type: 'all', genres: [], services: [], onlyMine: false, vpn: 'all' };
@@ -6,7 +6,10 @@ window.F = (() => {
   const sheet = () => document.getElementById('filterSheet');
   const scrim = () => document.getElementById('scrim');
 
-  const current = () => state.filters || { ...DEFAULT };
+  // Results only ever contain your services, so "only my services" is always true, and a service
+  // you switched off since picking it here is dropped from the selection.
+  const mine = () => state.settings?.myServices || [];
+  const current = () => { const f = state.filters || { ...DEFAULT }; return { ...f, onlyMine: false, services: f.services.filter(k => mine().includes(k)) }; };
   const activeCount = f => (f.type !== 'all') + f.genres.length + f.services.length + f.onlyMine + (f.vpn !== 'all');
 
   function updateCount() {
@@ -30,10 +33,8 @@ window.F = (() => {
       seg([['all', 'All'], ['movie', 'Movies'], ['tv', 'TV Shows'], ['doc', 'Docs'], ['kids', 'Kids']], f.type, v => rerender({ type: v })),
       h('h5', {}, 'Watch'),
       seg([['all', 'Everything'], ['novpn', 'Without VPN'], ['vpn', 'Needs VPN']], f.vpn, v => rerender({ vpn: v })),
-      h('div.toggle-row', {}, h('div', {}, h('b', {}, 'Only my services'), h('div', { style: { color: 'var(--text-2)', fontSize: '12.5px' } }, (state.settings?.myServices || []).map(k => C.provider(k)?.name || k).join(', '))),
-        h('label.switch', {}, h('input', { type: 'checkbox', checked: f.onlyMine, onchange: e => rerender({ onlyMine: e.target.checked }) }), h('span'))),
       h('h5', {}, 'Streaming service'),
-      h('div.chips', {}, state.providers.filter(p => p.tmdbIds.length).map(p =>
+      h('div.chips', {}, state.providers.filter(p => p.tmdbIds.length && mine().includes(p.key)).map(p =>
         h(`button.chip.logo-chip${f.services.includes(p.key) ? '.on' : ''}`, { onclick: () => rerender({ services: toggleIn(f.services, p.key) }) }, C.logo(p.key), p.name))),
       h('h5', {}, 'Genre'),
       h('div.chips', {}, (state.filterOptions?.genres || []).map(g =>
@@ -69,7 +70,6 @@ window.F = (() => {
     const names = [];
     if (f.type !== 'all') names.push({ movie: 'Movies', tv: 'TV Shows', doc: 'Documentaries', kids: 'Kids & Cartoons' }[f.type]);
     if (f.vpn !== 'all') names.push(f.vpn === 'vpn' ? '🌍 Needs VPN' : '✓ Without VPN');
-    if (f.onlyMine) names.push('Only my services');
     f.services.forEach(k => names.push(C.provider(k)?.name || k));
     f.genres.forEach(g => names.push(g));
     return h('div.active-filters', {}, names.map(n => h('span.chip.on', {}, n)),

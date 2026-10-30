@@ -109,16 +109,21 @@ handle('tmdb:test', () => tmdb.testConnection());
 handle('engine:status', () => ({ ...engine, status: safeStatus() }));
 handle('providers:list', () => providers.publicList());
 
-handle('home:rows', () => catalog.ROWS);
+// Services switched off in Settings are hidden everywhere except My List (and Settings itself).
+const enabled = () => new Set(settings.get().myServices);
+const onlyEnabled = key => !key || !providers.byKey[key] || enabled().has(key);
+
+handle('home:rows', () => catalog.ROWS.filter(r => onlyEnabled(r.id))); // e.g. no "Popular on Prime Video" 
 handle('home:row', id => catalog.row(id));
 handle('catalog:browse', filters => catalog.browse(filters));
 handle('catalog:search', (query, filters) => catalog.search(query, filters));
 handle('catalog:filters', () => catalog.filterOptions());
 handle('title:details', async (type, id) => {
   const d = await tmdb.details(type, id);
-  return { ...d, launch: upcoming.launchFor(d) }; // upcoming premiere / season / release, if any
+  const launch = upcoming.launchFor(d); // upcoming premiere / season / release, if any
+  return { ...d, launch: launch && onlyEnabled(launch.service) ? launch : null };
 });
-handle('upcoming:list', () => upcoming.list());
+handle('upcoming:list', async () => (await upcoming.list()).filter(i => onlyEnabled(i.launch?.service)));
 handle('title:ratings', (type, id) => ratings.forTitle(type, id));
 
 // My List: saved titles, returned with today's availability so the tab can group them.
@@ -145,7 +150,11 @@ handle('vpn:saveLogin', (username, password) => { vpn.saveCredentials(username, 
 handle('vpn:clearLogin', async () => { await vpn.turnOff(); vpn.clearCredentials(); return vpn.status(); });
 handle('vpn:testLogin', country => vpn.testLogin(country));
 
-handle('live:list', () => live.list());
+handle('live:list', async () => {
+  const data = await live.list();
+  const trim = ev => ({ ...ev, watch: ev.watch.filter(w => onlyEnabled(w.service)) });
+  return { ...data, live: data.live.map(trim), upcoming: data.upcoming.map(trim) };
+});
 handle('live:demoTime', () => live.suggestedDemoTime());
 
 // Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
@@ -219,10 +228,10 @@ async function historyWithArt() {
     } catch { /* offline: try next time */ }
     if (Object.keys(patch).length) history.update(e.type, e.id, patch);
   }
-  return history.list();
+  return history.list().filter(e => onlyEnabled(e.service)); // kept on disk; back when you switch it on
 }
 handle('history:list', () => historyWithArt());
-handle('history:remove', (type, id) => history.remove(type, id));
+handle('history:remove', (type, id) => history.remove(type, id).filter(e => onlyEnabled(e.service)));
 handle('history:clear', () => history.clear());
 handle('shell:open', url => {
   if (!/^https:\/\//.test(url)) throw new Error('Only https links can be opened');

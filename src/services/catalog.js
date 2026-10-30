@@ -61,7 +61,8 @@ function isKids(item) {
 }
 
 function servicePool(f) {
-  let pool = f.services.length ? f.services : null;
+  const chosen = f.services.filter(k => mine().includes(k)); // switched-off services can't be chosen
+  let pool = chosen.length ? chosen : null;
   if (f.onlyMine) pool = (pool || PROVIDERS.map(p => p.key)).filter(k => mine().includes(k));
   return pool; // null = any service
 }

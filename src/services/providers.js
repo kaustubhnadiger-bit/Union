@@ -7,6 +7,7 @@
 const PROVIDERS = [
   {
     key: 'netflix',
+    brand: /netflix/i, // its add-on channels and stores count as this service
     name: 'Netflix',
     color: '#e50914',
     tmdbIds: [8, 175, 1796], // Netflix, Netflix Kids, Netflix Standard with Ads
@@ -18,6 +19,7 @@ const PROVIDERS = [
   },
   {
     key: 'prime',
+    brand: /\bamazon\b|prime video/i, // its add-on channels and stores count as this service
     name: 'Prime Video',
     color: '#00a8e1',
     tmdbIds: [119, 9, 2100], // Amazon Prime Video (IN), Amazon Prime Video (US/others), with Ads
@@ -31,6 +33,7 @@ const PROVIDERS = [
   },
   {
     key: 'hotstar',
+    brand: /hotstar/i, // its add-on channels and stores count as this service
     name: 'JioHotstar',
     color: '#1f80e0',
     tmdbIds: [2336, 122], // JioHotstar, old "Hotstar" id
@@ -42,6 +45,7 @@ const PROVIDERS = [
   },
   {
     key: 'appletv',
+    brand: /apple tv/i, // its add-on channels and stores count as this service
     name: 'Apple TV',
     color: '#8e8e93',
     tmdbIds: [350], // subscription only; 2 = "Apple TV Store" is rent/buy
@@ -62,6 +66,7 @@ const PROVIDERS = [
   },
   {
     key: 'fancode',
+    brand: /fancode/i, // its add-on channels and stores count as this service
     name: 'FanCode',
     color: '#ff5722',
     tmdbIds: [], // live sports only, not in TMDB
