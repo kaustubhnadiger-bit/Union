@@ -89,9 +89,9 @@ async function matches(item, f) {
   return true;
 }
 
-// Only titles you can actually stream somewhere (on any service, yours or not, here or abroad).
-// Drops "not streaming anywhere" and "rent/buy only". Unknown availability (lookup failed) is kept.
-const streamable = c => !c.avail || !['none', 'rent'].includes(c.avail.status);
+// Only titles Union can actually play: on one of your services here, or abroad through the VPN.
+// Drops titles that are only on services Union doesn't support, rent/buy only, not streaming, or unknown.
+const playable = c => ['available', 'vpn'].includes(c.avail?.status);
 
 async function applyFilters(items, filters) {
   const f = { ...DEFAULT_FILTERS, ...filters };
@@ -131,16 +131,19 @@ async function browse(filters, page = 1, { quick = false } = {}) {
     .filter(c => { const k = `${c.type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => b.popularity - a.popularity);
   const annotated = await region.annotate(quick ? merged.slice(0, 40) : merged);
-  return applyFilters(annotated.filter(streamable), f);
+  return applyFilters(annotated.filter(playable), f);
 }
 
 async function search(query, filters) {
-  const results = await tmdb.search(query);
-  const annotated = await region.annotate(results.slice(0, 20));
-  // Watchable first (here, then via VPN), then on other services; nothing that isn't streaming.
-  const rank = { available: 0, vpn: 1, other: 2 };
+  // Two pages (40 titles), since titles Union can't play are dropped below.
+  const [first, second] = await Promise.all([tmdb.search(query, 1), tmdb.search(query, 2).catch(() => [])]);
+  const seen = new Set();
+  const results = [...first, ...second].filter(c => { const k = `${c.type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; });
+  const annotated = await region.annotate(results.slice(0, 40));
+  // Only what Union can play: watchable here first, then via VPN.
+  const rank = { available: 0, vpn: 1 };
   const useful = annotated
-    .filter(streamable)
+    .filter(playable)
     .map((i, idx) => ({ i, idx }))
     .sort((a, b) => (rank[a.i.avail?.status] ?? 5) - (rank[b.i.avail?.status] ?? 5) || a.idx - b.idx)
     .map(x => x.i);
@@ -188,7 +191,7 @@ async function row(id) {
       if (byKey[id]) cards = await popularOn([id]);
       else throw new Error(`Unknown row ${id}`);
   }
-  return (await region.annotate(cards)).filter(streamable).slice(0, 20);
+  return (await region.annotate(cards)).filter(playable).slice(0, 20);
 }
 
 async function filterOptions() {
