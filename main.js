@@ -2,6 +2,7 @@
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
 const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme } = require('electron');
+const fs = require('fs');
 const path = require('path');
 
 const settings = require('./src/services/settings');
@@ -19,11 +20,17 @@ const upcoming = require('./src/services/upcoming');
 const progress = require('./src/services/progress');
 const ratings = require('./src/services/ratings');
 const watchlist = require('./src/services/watchlist');
+const justwatch = require('./src/services/justwatch');
+const appData = require('./src/services/appData');
 
 app.setName('Union');
 // The app used to be called "The Union". Keep its data folder (logins, settings, Continue
 // Watching) where it was, so the rename doesn't sign you out of everything.
 app.setPath('userData', path.join(app.getPath('appData'), 'The Union'));
+// Test hook: a throwaway data folder (tests of first-run setup and "Delete Union completely").
+if (process.env.UNION_USER_DATA) app.setPath('userData', process.env.UNION_USER_DATA);
+// Fresh install = no settings file yet. Only then do the splash screen and setup appear.
+if (!fs.existsSync(path.join(app.getPath('userData'), 'settings.json'))) settings.update({ setupDone: false });
 let mainWindow = null;
 let engine = { ready: false, status: {}, error: null };
 
@@ -233,6 +240,11 @@ async function historyWithArt() {
 handle('history:list', () => historyWithArt());
 handle('history:remove', (type, id) => history.remove(type, id).filter(e => onlyEnabled(e.service)));
 handle('history:clear', () => history.clear());
+// First-run setup, cache and "Delete Union completely" (Settings → Data & privacy).
+handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDone === false, hasToken: Boolean(s.tmdbToken), packaged: app.isPackaged }; });
+handle('app:cacheSize', () => appData.cacheSize());
+handle('app:clearCache', () => appData.clearCache([tmdb, ratings, justwatch, upcoming]));
+handle('app:uninstall', () => appData.uninstall({ vpn, auth, player }));
 handle('shell:open', url => {
   if (!/^https:\/\//.test(url)) throw new Error('Only https links can be opened');
   return shell.openExternal(url);
@@ -246,6 +258,7 @@ app.whenReady().then(async () => {
   const streaming = session.fromPartition('persist:streaming');
   streaming.setUserAgent(cleanUserAgent(streaming.getUserAgent()));
 
+  appData.tidyStrayFolder();
   createMainWindow(); // our UI doesn't need DRM, so show it straight away
 
   try {

@@ -97,4 +97,4 @@ async function list() {
   return items;
 }
 
-module.exports = { list, launchFor };
+module.exports = { list, launchFor, clearCache: () => { cache = { at: 0, items: [] }; } };

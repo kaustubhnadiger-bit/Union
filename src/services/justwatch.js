@@ -105,4 +105,4 @@ async function episodeFromUrl(nodeId, country, pageUrl, showLinks = {}) {
   return null;
 }
 
-module.exports = { findTitle, episodeLinks, episodeFromUrl };
+module.exports = { clearCache: () => cache.clear(), findTitle, episodeLinks, episodeFromUrl };

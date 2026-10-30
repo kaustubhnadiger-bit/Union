@@ -9,7 +9,7 @@ const DEFAULTS = {
   homeCountry: 'IN',
   myServices: ['netflix', 'prime', 'hotstar', 'appletv', 'fancode'],
   // Profile to pick on each service's "Who's watching?" screen. Empty = ask, never guess.
-  profiles: { netflix: 'fouzan', prime: '', hotstar: '' },
+  profiles: { netflix: '', prime: '', hotstar: '' },
   knownProfiles: {}, // serviceKey -> names seen on its profile screen (offered in Settings)
   // Which service plays first when a title is on several. 'recommended' or 'custom'.
   playOrderMode: 'recommended',

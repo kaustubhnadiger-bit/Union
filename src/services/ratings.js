@@ -76,4 +76,4 @@ async function forTitle(type, id) {
   return v;
 }
 
-module.exports = { forTitle };
+module.exports = { forTitle, clearCache: () => cache.clear() };

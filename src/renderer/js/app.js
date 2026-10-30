@@ -146,6 +146,16 @@ window.App = (() => {
     const [settings, providers, filterOptions] = await Promise.all([union.settings.get(), union.providers(), union.catalog.filters().catch(() => ({ genres: [] }))]);
     U.set({ settings, providers, filterOptions, filters: { ...F.DEFAULT } });
     applyTheme(settings.theme);
+    // Fresh install: splash screen, then the setup (services, country, sign-ins, VPN, look).
+    const setup = await union.app.setup().catch(() => ({ needed: false }));
+    if (setup.needed) {
+      document.body.classList.add('first-run');
+      union.region.detect(false).then(r => U.set({ region: r })).catch(() => {});
+      await Setup.splash();
+      await Setup.run(setup, { applyTheme });
+      document.body.classList.remove('first-run');
+      U.set({ settings: await union.settings.get() });
+    }
     U.subscribe(renderRegion);
     renderRegion();
     union.region.onChange(r => U.set({ region: r }));

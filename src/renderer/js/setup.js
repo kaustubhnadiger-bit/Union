@@ -1,0 +1,154 @@
+// First run only (fresh install): splash screen, then a short setup —
+// TMDB (only if no token), your services, your country, sign-ins, VPN and the look.
+window.Setup = (() => {
+  const { h, flag, countryName, toast } = U;
+  const COUNTRIES = ['IN', 'US', 'GB', 'CA', 'AU', 'DE', 'FR', 'JP', 'SG', 'AE', 'NL'];
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+
+  // The logo builds itself, then the name and tagline rise in.
+  async function splash() {
+    const el = h('div.splash', {}, h('div.splash-mark'), h('div.splash-word', {}, 'Union'), h('div.splash-tag', {}, 'All your streaming, in one app'));
+    document.body.append(el);
+    await wait(2600);
+    el.classList.add('out');
+    await wait(600);
+    el.remove();
+  }
+
+  function run(info, { applyTheme }) {
+    return new Promise(resolve => {
+      const s = { ...U.state.settings };
+      const choice = { myServices: [...s.myServices], homeCountry: s.homeCountry, theme: s.theme || 'system', vpnMode: s.vpnMode || 'manual' };
+      let tokenOk = info.hasToken;
+      const steps = ['welcome', ...(info.hasToken ? [] : ['tmdb']), 'services', 'country', 'signin', 'vpn', 'look'];
+      let i = 0;
+
+      const card = h('div.setup-card');
+      const dots = h('div.setup-dots');
+      const page = h('div.setup', {}, h('div.setup-drag'), dots, card);
+      document.body.append(page);
+
+      const save = patch => union.settings.set(patch).then(next => { U.set({ settings: next }); return next; });
+      const next = () => { i = Math.min(i + 1, steps.length - 1); render(); };
+      const back = () => { i = Math.max(i - 1, 0); render(); };
+      const foot = (primary, { skip, onSkip = next, disabled } = {}) => h('div.setup-foot', {},
+        i > 0 ? h('button.btn.btn-glass', { onclick: back }, 'Back') : h('span'),
+        h('div.grow'),
+        skip ? h('button.btn.btn-glass', { onclick: onSkip }, skip) : null,
+        h('button.btn.btn-primary', { disabled: Boolean(disabled), onclick: primary.onClick }, primary.label));
+      const head = (title, sub) => [h('h1.setup-title', {}, title), h('p.setup-sub', {}, sub)];
+
+      const views = {
+        welcome: () => [
+          h('div.setup-mark'),
+          ...head('Welcome to Union', 'One app for Netflix, Prime Video, JioHotstar, Apple TV and FanCode. Find anything, see where it plays, and press Play.'),
+          h('div.setup-logos', {}, U.state.providers.map(p => C.logo(p.key))),
+          foot({ label: 'Get started', onClick: next }),
+        ],
+        tmdb: () => {
+          const input = h('input.input.setup-input', { type: 'password', placeholder: 'Paste your TMDB API Read Access Token', spellcheck: 'false', autocomplete: 'off' });
+          const line = h('div.setup-status', {}, tokenOk ? '✓ Connected' : '');
+          const check = async () => {
+            if (!input.value.trim()) return;
+            line.textContent = 'Checking…';
+            try {
+              await save({ tmdbToken: input.value.trim() });
+              await union.settings.testTmdb();
+              tokenOk = true; input.value = ''; render();
+            } catch (e) { line.textContent = `✕ ${e.message}`; }
+          };
+          return [
+            ...head('Connect TMDB', 'Union gets posters, episodes and where-to-watch from TMDB, the free movie database. Make a free account, then copy your “API Read Access Token”.'),
+            h('button.btn.btn-glass.btn-sm', { onclick: () => union.openExternal('https://www.themoviedb.org/settings/api') }, 'Open TMDB API settings ↗'),
+            h('div.setup-row', {}, input, h('button.btn.btn-glass', { onclick: check }, 'Check')),
+            line,
+            foot({ label: 'Continue', onClick: next }, { disabled: !tokenOk }),
+          ];
+        },
+        services: () => [
+          ...head('Your services', 'Pick the ones you pay for. Union only shows titles these can play; you can change this any time in Settings.'),
+          h('div.setup-tiles', {}, U.state.providers.map(p => {
+            const on = choice.myServices.includes(p.key);
+            return h(`button.setup-tile${on ? '.on' : ''}`, { onclick: () => { choice.myServices = on ? choice.myServices.filter(k => k !== p.key) : [...choice.myServices, p.key]; render(); } },
+              C.logo(p.key), h('b', {}, p.name), h('span.setup-check', {}, on ? '✓' : ''));
+          })),
+          foot({ label: 'Continue', onClick: async () => { await save({ myServices: choice.myServices }); next(); } }, { disabled: !choice.myServices.length }),
+        ],
+        country: () => {
+          const det = U.state.region?.country;
+          const opts = [...new Set([choice.homeCountry, ...(det ? [det] : []), ...COUNTRIES])];
+          return [
+            ...head('Your country', det ? `You appear to be in ${flag(det)} ${countryName(det)}. Union shows what streams here, and what needs a VPN.` : 'Union shows what streams here, and what needs a VPN.'),
+            h('select.input.setup-input', { onchange: e => { choice.homeCountry = e.target.value; } },
+              opts.map(c => h('option', { value: c, selected: c === choice.homeCountry }, `${flag(c)} ${countryName(c)}`))),
+            foot({ label: 'Continue', onClick: async () => { await save({ homeCountry: choice.homeCountry }); next(); } }),
+          ];
+        },
+        signin: () => {
+          const list = h('div.setup-list', {}, h('div.setup-status', {}, 'Checking…'));
+          const fill = async () => {
+            const st = await union.services.status().catch(() => ({}));
+            list.replaceChildren(...choice.myServices.map(k => h('div.setup-item', {}, C.logo(k), h('b.grow', {}, C.provider(k)?.name),
+              st[k] ? h('span.setup-ok', {}, '✓ Signed in') : h('button.btn.btn-glass.btn-sm', { onclick: () => union.services.login(k) }, 'Log in'))));
+          };
+          fill();
+          const stop = union.play.onEvent(e => { if (e.type === 'logged-in' || e.type === 'closed') fill(); });
+          const go = fn => () => { stop?.(); fn(); };
+          return [
+            ...head('Sign in', 'Log in once on each service’s own page; Union remembers it. You can skip this and log in later from Settings.'),
+            list,
+            h('div.setup-foot', {}, h('button.btn.btn-glass', { onclick: go(back) }, 'Back'), h('div.grow'), h('button.btn.btn-primary', { onclick: go(next) }, 'Continue')),
+          ];
+        },
+        vpn: () => {
+          const user = h('input.input.setup-input', { placeholder: 'NordVPN service username', spellcheck: 'false', autocomplete: 'off' });
+          const pass = h('input.input.setup-input', { type: 'password', placeholder: 'NordVPN service password', autocomplete: 'new-password' });
+          const line = h('div.setup-status');
+          const seg = h('div.seg', {}, [['manual', 'Manual'], ['auto', 'Automatic']].map(([v, l]) =>
+            h(`button${choice.vpnMode === v ? '.on' : ''}`, { onclick: () => { choice.vpnMode = v; render(); } }, l)));
+          const saveVpn = async () => {
+            await save({ vpnMode: choice.vpnMode });
+            if (!user.value.trim()) return next();
+            line.textContent = 'Checking with NordVPN…';
+            try {
+              await union.vpn.saveLogin(user.value.trim(), pass.value);
+              await union.vpn.testLogin('US');
+              window.V?.refresh(); next();
+            } catch (e) { line.textContent = `✕ ${e.message}`; }
+          };
+          return [
+            ...head('VPN (optional)', 'For titles that only stream abroad. Use your NordVPN service credentials (Nord Account → NordVPN → Set up NordVPN manually), not your Nord email. Only Union’s player uses the VPN.'),
+            seg,
+            h('p.setup-hint', {}, choice.vpnMode === 'auto' ? 'Automatic: Play picks the country, connects, and turns it off when you leave.' : 'Manual: you flip the VPN switch yourself.'),
+            user, pass, line,
+            foot({ label: 'Save & continue', onClick: saveVpn }, { skip: 'Skip', onSkip: async () => { await save({ vpnMode: choice.vpnMode }); next(); } }),
+          ];
+        },
+        look: () => [
+          ...head('Pick a look', 'Change it any time in Settings → Appearance.'),
+          h('div.setup-tiles.three', {}, [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match my Mac']].map(([v, l]) =>
+            h(`button.setup-tile.theme-${v}${choice.theme === v ? '.on' : ''}`, { onclick: () => { choice.theme = v; applyTheme(v); render(); } }, h('span.theme-swatch'), h('b', {}, l)))),
+          foot({ label: 'Start watching', onClick: finish }),
+        ],
+      };
+
+      async function finish() {
+        await save({ theme: choice.theme, setupDone: true });
+        page.classList.add('out');
+        await wait(450);
+        page.remove();
+        toast('All set. Enjoy!', { ms: 2500 });
+        resolve();
+      }
+
+      function render() {
+        dots.replaceChildren(...steps.map((_, k) => h(`span${k === i ? '.on' : k < i ? '.done' : ''}`)));
+        card.classList.remove('in'); void card.offsetWidth; card.classList.add('in');
+        card.replaceChildren(...views[steps[i]]().filter(Boolean));
+      }
+      render();
+    });
+  }
+
+  return { splash, run };
+})();

@@ -189,6 +189,32 @@ Views.settings = async function settingsView(root) {
     try { await union.settings.testTmdb(); tmdbLine.replaceChildren(h('span.status-dot.ok'), 'Connected'); }
     catch (e) { tmdbLine.replaceChildren(h('span.status-dot.bad'), e.message); }
   };
+  // ---------- cache and "Delete Union completely" ----------
+  const mb = n => `${(n / 1048576).toFixed(n > 10485760 ? 0 : 1)} MB`;
+  const cacheHint = h('span', {}, 'Posters, search results, ratings and web caches. Logins, settings and lists are kept.');
+  const showCacheSize = () => union.app.cacheSize().then(n => cacheHint.textContent = `Posters, search results, ratings and web caches (${mb(n)}). Logins, settings and lists are kept.`).catch(() => {});
+  showCacheSize();
+  const clearCache = async () => {
+    try { const r = await union.app.clearCache(); toast(`Cache cleared · ${mb(r.freed)} freed`); showCacheSize(); }
+    catch (e) { toast(`Couldn’t clear the cache: ${e.message}`, { error: true }); }
+  };
+  const deleteAll = async () => {
+    const info = await union.app.setup().catch(() => ({}));
+    U.modal({
+      title: 'Delete Union completely?',
+      body: h('div', {},
+        h('p', {}, 'This can’t be undone. Union will:'),
+        h('ul.delete-list', {},
+          h('li', {}, 'Sign you out of every streaming service'),
+          h('li', {}, 'Remove your NordVPN login (and its Keychain entry)'),
+          h('li', {}, 'Delete your settings, Continue Watching, My List and all caches'),
+          h('li', {}, info.packaged ? 'Move Union to the Trash, then quit' : 'Quit (this is a development build, so the app files stay)'))),
+      actions: [{ label: 'Cancel' }, { label: 'Delete everything', danger: true, onClick: async () => {
+        document.body.append(h('div.goodbye', {}, h('div.splash-mark'), h('div', {}, 'Removing Union…')));
+        try { await union.app.uninstall(); } catch (e) { document.querySelector('.goodbye')?.remove(); toast(`Couldn’t delete: ${e.message}`, { error: true }); }
+      } }],
+    });
+  };
   const confirm = (title, body, label, run) => U.modal({ title, body, actions: [{ label: 'Cancel' }, { label, primary: true, onClick: run }] });
 
   // ---------- credits: what each project did, and what we built on top ----------
@@ -262,7 +288,9 @@ Views.settings = async function settingsView(root) {
       row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,
         h('button.btn.btn-glass.btn-sm', { onclick: async () => { if (tokenInput.value.trim()) { await save({ tmdbToken: tokenInput.value.trim() }); tokenInput.value = ''; } testTmdb(); } }, 'Save & test'), tmdbLine),
       row('Continue Watching history', 'Forget everything you’ve played in Union.', h('button.btn.btn-glass.btn-sm', { onclick: () => confirm('Clear Continue Watching?', 'Your progress on the services themselves isn’t affected.', 'Clear', async () => { await union.history.clear(); toast('Watch history cleared'); }) }, 'Clear…')),
-      row('Sign out of all services', 'Clears every login and cookie in the player.', h('button.btn.btn-danger.btn-sm', { onclick: () => confirm('Sign out of all services?', 'You’ll need to log in to each service again.', 'Sign out', async () => { await union.services.signOutAll(); toast('Signed out of all services'); }) }, 'Sign out…')))),
+      row('Sign out of all services', 'Clears every login and cookie in the player.', h('button.btn.btn-danger.btn-sm', { onclick: () => confirm('Sign out of all services?', 'You’ll need to log in to each service again.', 'Sign out', async () => { await union.services.signOutAll(); toast('Signed out of all services'); }) }, 'Sign out…')),
+      row('Cache', cacheHint, h('button.btn.btn-glass.btn-sm', { onclick: clearCache }, 'Clear cache')),
+      row('Delete Union completely', 'Signs you out of everything, then removes every file Union created and the app itself.', h('button.btn.btn-danger.btn-sm', { onclick: deleteAll }, 'Delete Union…')))),
 
     section('about', 'About Union', 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.', card(
       h('div.set-row.stacked', {},

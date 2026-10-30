@@ -59,7 +59,7 @@ window.U = (() => {
     const close = () => wrap.remove();
     const wrap = h('div.modal-wrap', { onclick: e => e.target === wrap && close() },
       h('div.modal', {}, h('h3', {}, title), typeof body === 'string' ? h('p', {}, body) : body,
-        h('div.actions', {}, actions.map(a => h('button.btn.btn-sm' + (a.primary ? '.btn-primary' : '.btn-glass'), { onclick: async () => { close(); await a.onClick?.(); } }, a.label)))));
+        h('div.actions', {}, actions.map(a => h('button.btn.btn-sm' + (a.danger ? '.btn-danger' : a.primary ? '.btn-primary' : '.btn-glass'), { onclick: async () => { close(); await a.onClick?.(); } }, a.label)))));
     const onKey = e => { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onKey); } };
     document.addEventListener('keydown', onKey);
     document.body.append(wrap);

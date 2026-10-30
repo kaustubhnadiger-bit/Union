@@ -20,26 +20,38 @@ const cache = new Map();
 const inflight = new Map();
 
 // ---- disk cache (tmdb-cache.json in the app's data folder) ----
-let diskFile = null;
-try { diskFile = path.join(require('electron').app.getPath('userData'), 'tmdb-cache.json'); } catch { /* tests: memory only */ }
+// Worked out on first use, not when this file loads: main.js pins the data folder after the
+// requires, and resolving it earlier put the cache in a separate "Union" folder.
+let diskFile;
+function diskPath() {
+  if (diskFile === undefined) {
+    try { diskFile = path.join(require('electron').app.getPath('userData'), 'tmdb-cache.json'); } catch { diskFile = null; /* tests: memory only */ }
+  }
+  return diskFile;
+}
 let diskLoaded = false;
 function loadDisk() {
-  if (diskLoaded || !diskFile) return;
+  if (diskLoaded || !diskPath()) return;
   diskLoaded = true;
   try {
-    const saved = JSON.parse(fs.readFileSync(diskFile, 'utf8'));
+    const saved = JSON.parse(fs.readFileSync(diskPath(), 'utf8'));
     for (const [url, entry] of Object.entries(saved)) if (Date.now() - entry.t < ttlFor(url)) cache.set(url, entry);
   } catch { /* first run */ }
 }
 let saveTimer = null;
 function saveDiskSoon() {
-  if (!diskFile || saveTimer) return;
+  if (!diskPath() || saveTimer) return;
   saveTimer = setTimeout(() => {
     saveTimer = null;
     const keep = {};
     for (const [url, entry] of cache) if (Date.now() - entry.t < ttlFor(url)) keep[url] = entry;
-    fs.writeFile(diskFile, JSON.stringify(keep), () => {});
+    fs.writeFile(diskPath(), JSON.stringify(keep), () => {});
   }, 5000);
+}
+function clearCache() {
+  cache.clear();
+  clearTimeout(saveTimer); saveTimer = null;
+  if (diskPath()) fs.rmSync(diskPath(), { force: true });
 }
 
 // The home page asks for a few hundred things at once; TMDB resets connections if we
@@ -177,4 +189,4 @@ async function discover(type, params, opts) {
   return { results: data.results.map(r => card(r, type)), totalPages: data.total_pages };
 }
 
-module.exports = { get, testConnection, trending, search, details, season, watchProviders, genres, discover, card };
+module.exports = { clearCache, get, testConnection, trending, search, details, season, watchProviders, genres, discover, card };
