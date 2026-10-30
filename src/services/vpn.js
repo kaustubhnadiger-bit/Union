@@ -7,7 +7,7 @@
 // account's *service credentials*. Countries and the least-busy server come from NordVPN's public
 // server API (api.nordvpn.com). Checked 29 Oct 2026: ~150 countries (no China: NordVPN has no
 // servers there). A local bridge (proxyBridge.js) does the login so no prompt ever appears.
-const { session, shell, safeStorage } = require('electron');
+const { session, shell, safeStorage, net } = require('electron');
 const platform = require('../platform');
 const { execFile } = require('child_process');
 const fs = require('fs');
@@ -29,12 +29,21 @@ let onChange = () => {};
 const setChangeHandler = fn => { onChange = fn; };
 
 // ---------- NordVPN server list ----------
+// Fetched through Chromium's network stack (net.fetch), like a browser: it falls back from broken
+// IPv6 and uses the system's certificates and proxy settings. Node's own fetch failed with a bare
+// "fetch failed" on a home network where Safari loaded the same API fine.
+async function nordApi(path) {
+  let res;
+  try { res = await net.fetch(`${API}${path}`, { headers: { accept: 'application/json' } }); }
+  catch (e) { throw new Error(`Couldn’t reach NordVPN (${e.cause?.code || e.message}). Check the internet connection; some networks block VPN sites.`); }
+  if (!res.ok) throw new Error(`NordVPN server list unavailable (${res.status})`);
+  return res.json();
+}
+
 let countryCache = { at: 0, list: [] };
 async function countries() {
   if (countryCache.list.length && Date.now() - countryCache.at < 24 * 3600 * 1000) return countryCache.list;
-  const res = await fetch(`${API}/servers/countries`);
-  if (!res.ok) throw new Error(`NordVPN server list unavailable (${res.status})`);
-  const list = (await res.json()).filter(c => c.serverCount > 0).map(c => ({ id: c.id, code: c.code, name: c.name }));
+  const list = (await nordApi('/servers/countries')).filter(c => c.serverCount > 0).map(c => ({ id: c.id, code: c.code, name: c.name }));
   list.sort((a, b) => {
     const pa = POPULAR.indexOf(a.code), pb = POPULAR.indexOf(b.code);
     return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb) || a.name.localeCompare(b.name);
@@ -48,9 +57,7 @@ async function serversIn(code) {
   const c = (await countries()).find(x => x.code === code);
   if (!c) throw new Error(`NordVPN has no servers in ${code}.`);
   const q = `filters[country_id]=${c.id}&filters[servers_technologies][identifier]=proxy_ssl&limit=5`;
-  const res = await fetch(`${API}/servers/recommendations?${q}`);
-  if (!res.ok) throw new Error(`NordVPN server list unavailable (${res.status})`);
-  const list = (await res.json()).filter(s => s.status === 'online');
+  const list = (await nordApi(`/servers/recommendations?${q}`)).filter(s => s.status === 'online');
   if (!list.length) throw new Error(`NordVPN has no in-app servers in ${c.name} right now.`);
   return list.map(s => ({
     country: code,

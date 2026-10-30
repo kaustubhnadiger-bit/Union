@@ -17,7 +17,7 @@
 An Electron desktop app (castLabs Electron **v44.9.3+wvcus**, which includes Google's Widevine DRM) that puts Netflix, Prime Video, JioHotstar, Apple TV and FanCode in one Apple-TV-style interface: search across services, where-to-watch by country, zero-click Play (picks the profile, opens the exact episode, skips intros), a VPN of your choice (any VPN app such as the free Proton VPN, which Union detects, or NordVPN built in for the player window only), Continue Watching with episode + minutes left, IMDb/Rotten Tomatoes/Letterboxd ratings, My List, Coming Soon, Live F1, first-run setup, Clear cache, Delete Union completely.
 
 - **Repo:** `github.com/SAMURAI-75/Union` (private). README and CREDITS explain features and every open-source project used.
-- **Branches:** `main` = Union **1.0.1** for Mac (tags `v1.0.0`, `v1.0.1`; each GitHub release has a keyless DMG). `windows` = the Windows work in progress, with 1.0.1 merged in (this file lives here).
+- **Branches:** `main` = Union **1.0.2** for Mac (tags `v1.0.0`, `v1.0.1`, `v1.0.2`; each GitHub release has a keyless DMG). `windows` = the Windows work in progress, with 1.0.1 merged in (this file lives here).
 - **App id:** `com.theunion.app` (kept from the old name on purpose: changing it would lose saved logins). Data folder: `~/Library/Application Support/The Union` on Mac, `%APPDATA%\The Union` on Windows.
 
 ## 3. Code map
@@ -124,7 +124,7 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 2. Work through the **test matrix in windows-port-plan.md §5**; fix issues as small commits on `windows`.
 3. Research items: Apple's Windows TV app link scheme (read its `AppxManifest.xml` protocols; if usable, use it in `platform.appleTvLink`); confirm the NordVPN install path; display scaling.
 4. Optional GitHub secrets for signed CI builds (owner adds them; GitHub → repo → Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME`, `EVS_PASSWD`, and `TMDB_READ_ACCESS_TOKEN`.
-5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.1), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
+5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.2), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
 
 ## 8. Gotchas we already hit (don't rediscover them)
 
@@ -134,6 +134,7 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 - **electron-builder publishes to GitHub by itself on CI**: every build script has `--publish never`.
 - **Resolve paths lazily:** anything computed when a module loads runs before `main.js` pins the data folder (the TMDB cache once went to a stray "Union" folder; it's tidied on startup now).
 - **Jio blocks `api.themoviedb.org`**: use `api.tmdb.org`.
+- **NordVPN's server API is fetched with Electron's `net.fetch`** (Chromium's network stack), not Node's `fetch`: on a home network with broken IPv6 / HTTPS inspection, Node's fetch failed with a bare "fetch failed" while Safari worked (fixed in 1.0.2). Prefer `net.fetch` for new network code.
 - **Testing through DevTools (CDP):** run with `--remote-debugging-port=9333`. Background windows freeze rendering, so bring the window to the front before screenshots. Node 20 needs `--experimental-websocket` for the CDP scripts; Node 22 doesn't.
 - **Expected limits:** Netflix in Chromium on Windows is capped at 720p; Apple refuses third-party players (error -1002), hence the hand-off; Microsoft Store packaging breaks Widevine (don't).
 - **First launch is blocked** on unsigned apps: Mac → System Settings → Privacy & Security → Open Anyway; Windows SmartScreen → More info → Run anyway.
