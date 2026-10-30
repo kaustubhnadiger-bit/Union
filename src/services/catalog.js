@@ -4,7 +4,7 @@ const region = require('./region');
 const settings = require('./settings');
 const { byKey, PROVIDERS } = require('./providers');
 
-// Curated demo picks (checked against TMDB, see DEMO-TITLES.md). Severance + House M.D. lead.
+// Curated featured picks for the Home banner (checked against TMDB). Severance + House M.D. lead.
 const FEATURED = [
   { type: 'tv', id: 95396 },   // Severance (Apple TV)
   { type: 'tv', id: 1408 },    // House M.D. (Netflix, JioHotstar)

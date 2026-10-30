@@ -4,7 +4,7 @@
 
 A Mac app that puts all your streaming services in one interface inspired by the Apple TV app. Search any show, see which of your services (and which countries) have it, see whether you'd need a VPN, browse seasons and episodes, and press **Play**: it opens on the real service and starts by itself. Press **Esc** and you're back in the app.
 
-Built for *Reverse Engineering: Beyond the Original* (ACE, Dept. of CSE, Ramaiah Institute of Technology, 30 Oct 2026). See [CREDITS.md](CREDITS.md) for every project we learned from, and [DEMO.md](DEMO.md) for the stage script.
+Built for *Reverse Engineering: Beyond the Original* (ACE, Dept. of CSE, Ramaiah Institute of Technology, 30 Oct 2026). See [CREDITS.md](CREDITS.md) for every project we learned from.
 
 ## Features
 - Real posters, descriptions, cast, **seasons and episodes** (TMDB)
@@ -16,7 +16,7 @@ Built for *Reverse Engineering: Beyond the Original* (ACE, Dept. of CSE, Ramaiah
 - **Search** with instant results, and **filters** (type, genre, service, only my services, with/without VPN) from the ☰ in the search box
 - **Play** with no clicks on the service's site: picks your profile, opens the episode, skips intros. Follows your own service order, and skips services you're signed out of.
 - **VPN (NordVPN, about 150 countries):** Manual (flip the switch) or Automatic (Play picks the country, connects, plays, and turns it off when you leave). Only the player goes through it.
-- **Live:** Formula 1 sessions live now and up next (IST), Play opens FanCode. Includes a clearly labelled demo clock.
+- **Live:** Formula 1 sessions live now and up next (IST), Play opens FanCode.
 - **Light / Dark / System** themes (Settings → Appearance)
 
 ## Run it (development)
@@ -63,7 +63,7 @@ src/services/ratings.js     IMDb / Rotten Tomatoes (JustWatch) + Letterboxd rati
 src/services/watchlist.js   My List (watchlist.json)
 src/services/history.js     Continue Watching; progress.js tracks episode + position from the player
 src/services/upcoming.js    Coming Soon dates
-src/services/live.js        F1 schedule (Jolpica) + demo clock
+src/services/live.js        F1 schedule (Jolpica)
 src/services/vpn.js         NordVPN servers, Manual/Automatic modes; proxyBridge.js is the local TLS proxy bridge
 src/player/playerWindow.js  fullscreen player window, Esc/✕ to close, persistent logins
 src/player/automation/*     per-service "recipes" (Netflix, Prime, JioHotstar, Apple TV, FanCode)

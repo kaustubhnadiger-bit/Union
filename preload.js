@@ -40,7 +40,7 @@ contextBridge.exposeInMainWorld('union', {
     onChange: fn => on('vpn:changed', fn),
     onConnecting: fn => on('vpn:connecting', fn),
   },
-  live: { list: () => call('live:list'), demoTime: () => call('live:demoTime') },
+  live: { list: () => call('live:list') },
   play: { order: () => call('play:order'), cancel: () => call('play:cancel'), title: req => call('play:title', req), live: ev => call('play:live', ev), close: () => call('player:close'), onEvent: fn => on('player:event', fn) },
   services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status') },
   history: {

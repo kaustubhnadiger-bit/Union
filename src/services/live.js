@@ -1,7 +1,5 @@
 // Live sports. F1 schedule from the Jolpica-F1 API (Ergast successor, Apache-2.0, free, no key).
-// "Live now" = the clock is inside a session's estimated window. The demo clock (Settings)
-// lets us simulate a time during the next session, because nothing is live at demo time.
-const settings = require('./settings');
+// "Live now" = the clock is inside a session's estimated window.
 const { byKey } = require('./providers');
 
 const JOLPICA = 'https://api.jolpi.ca/ergast/f1/current.json';
@@ -14,16 +12,6 @@ const RACE_MINUTES = 120;
 const BUFFER_MINUTES = 30;
 
 let schedule = { at: 0, races: [] };
-
-function getNow() {
-  const d = settings.get().demoMode;
-  if (d?.enabled && d.time) {
-    // The demo clock keeps ticking from the moment it was set.
-    const offset = Date.now() - (d.setAt || Date.now());
-    return new Date(new Date(d.time).getTime() + offset);
-  }
-  return new Date();
-}
 
 async function loadSchedule() {
   if (schedule.races.length && Date.now() - schedule.at < 6 * 3600 * 1000) return schedule.races;
@@ -70,7 +58,7 @@ function toEvents(races) {
 }
 
 async function list() {
-  const now = getNow();
+  const now = new Date();
   const events = toEvents(await loadSchedule()).map(e => {
     const s = new Date(e.startUtc), en = new Date(e.endUtc);
     const status = now >= s && now <= en ? 'live' : now < s ? 'upcoming' : 'ended';
@@ -78,18 +66,10 @@ async function list() {
   });
   return {
     now: now.toISOString(),
-    demo: Boolean(settings.get().demoMode?.enabled),
     live: events.filter(e => e.status === 'live'),
     upcoming: events.filter(e => e.status === 'upcoming').slice(0, 12),
     recent: events.filter(e => e.status === 'ended').slice(-3).reverse(),
   };
 }
 
-// Default demo time: 10 minutes into the next F1 session.
-async function suggestedDemoTime() {
-  const real = new Date();
-  const next = toEvents(await loadSchedule()).find(e => new Date(e.startUtc) > real);
-  return next ? new Date(new Date(next.startUtc).getTime() + 10 * 60000).toISOString() : real.toISOString();
-}
-
-module.exports = { list, getNow, suggestedDemoTime };
+module.exports = { list };

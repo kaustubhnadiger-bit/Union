@@ -26,17 +26,15 @@ Views.live = async function live(root) {
   const { h, fmtTime, fmtDay, countdown, flag, countryName } = U;
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading the F1 calendar…'));
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1 sessions · times in India Standard Time · schedule from Jolpica-F1')),
-      h('div.actions', {}, h('button.btn.btn-glass.btn-sm', { onclick: () => location.hash = '#/settings' }, 'Demo clock…'))),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1 sessions · times in India Standard Time · schedule from Jolpica-F1'))),
     body));
 
   async function refresh() {
     if (!document.body.contains(body)) return clearInterval(timer);
     try {
       const data = await union.live.list();
-      U.set({ demo: data.demo });
       const sections = [];
-      sections.push(C.row(data.live.length ? '● Live Now' : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : 'Season finished.', sub: data.demo ? `Demo time: ${fmtDay(data.now)} ${fmtTime(data.now)} IST` : undefined }));
+      sections.push(C.row(data.live.length ? '● Live Now' : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : 'Season finished.' }));
       sections.push(C.row('Up Next', () => data.upcoming.slice(0, 8), { render: Views.liveCard }));
 
       const byDay = {};

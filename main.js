@@ -107,7 +107,6 @@ handle('settings:set', async patch => {
   delete clean.hasToken; delete clean.tokenPreview;
   if (clean.tmdbToken === '' || clean.tmdbToken === undefined) delete clean.tmdbToken;
   delete clean.nord; delete clean.vpnOn; // credentials and the switch have their own calls below
-  if (clean.demoMode) clean.demoMode = { ...clean.demoMode, setAt: Date.now() };
   settings.update(clean);
   if (clean.theme) nativeTheme.themeSource = clean.theme;
   return settings.publicView();
@@ -162,7 +161,6 @@ handle('live:list', async () => {
   const trim = ev => ({ ...ev, watch: ev.watch.filter(w => onlyEnabled(w.service)) });
   return { ...data, live: data.live.map(trim), upcoming: data.upcoming.map(trim) };
 });
-handle('live:demoTime', () => live.suggestedDemoTime());
 
 // Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
 // have it, in your Play order), connect, then play. "Cancel" while connecting turns it off again.

@@ -147,7 +147,6 @@ img { display: block; }
 .connect-veil .cv-sub { color: #a1a1a6; font-size: 13.5px; }
 .btn-cancel { height: 40px; padding: 0 28px; border: 0; border-radius: 999px; background: #fff; color: #000; font-weight: 600; font-size: 15px; margin-top: 6px; }
 .btn-cancel:hover { transform: scale(1.04); }
-.demo-chip { background: var(--warn); color: #000; border-radius: 6px; padding: 3px 8px; font-size: 11px; font-weight: 800; letter-spacing: .6px; }
 
 main { padding-top: var(--nav-h); min-height: 100vh; }
 .page { animation: fadeIn .35s var(--ease); padding-bottom: 80px; }
@@ -257,7 +256,6 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .badge.rent { background: rgba(46, 38, 0, .8); color: #ffe066; }
 .badge.live { background: var(--live); color: #fff; }
 .badge.live::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #fff; animation: pulse 1.4s infinite; }
-.badge.demo { background: var(--warn); color: #000; }
 :root[data-theme="light"] .page-badges .badge.vpn { color: #0a7ea8; background: rgba(100,210,255,.2); }
 :root[data-theme="light"] .page-badges .badge.other, :root[data-theme="light"] .page-badges .badge.none { color: #48484a; background: rgba(142,142,147,.18); }
 

@@ -27,7 +27,6 @@ const DEFAULTS = {
   // status -1002. See docs/apple-tv-investigation.md. So Apple TV titles go to Apple's TV app.
   appleTvInTvApp: true,
 
-  demoMode: { enabled: false, time: null }, // time = ISO string
 };
 
 let cache = null;
@@ -50,10 +49,11 @@ function load() {
   if (cache) return cache;
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(file(), 'utf8')); } catch { /* first run */ }
-  cache = { ...DEFAULTS, ...saved, demoMode: { ...DEFAULTS.demoMode, ...(saved.demoMode || {}) }, profiles: { ...DEFAULTS.profiles, ...(saved.profiles || {}) } };
+  cache = { ...DEFAULTS, ...saved, profiles: { ...DEFAULTS.profiles, ...(saved.profiles || {}) } };
   // Older settings kept only a Netflix profile.
   if (saved.netflixProfile !== undefined && !saved.profiles) cache.profiles.netflix = saved.netflixProfile;
   delete cache.netflixProfile;
+  delete cache.demoMode; // the demo clock was removed after the presentation
   if (!cache.tmdbToken) {
     cache.tmdbToken = tokenFromEnvFile();
     if (cache.tmdbToken) save();

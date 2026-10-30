@@ -177,11 +177,6 @@ Views.settings = async function settingsView(root) {
     h('optgroup', { label: 'Popular for streaming' }, vpnCountries.filter(c => popularSet.has(c.code)).map(c => h('option', { value: c.code, selected: c.code === vst?.country }, `${flag(c.code)} ${c.name}`))),
     h('optgroup', { label: 'All countries' }, vpnCountries.filter(c => !popularSet.has(c.code)).sort((a, b) => a.name.localeCompare(b.name)).map(c => h('option', { value: c.code, selected: c.code === vst?.country }, `${flag(c.code)} ${c.name}`))));
 
-  // ---------- Live sports demo clock ----------
-  const toLocalInput = iso => { const d = new Date(iso); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-  const demoTime = h('input.input', { type: 'datetime-local', value: s.demoMode.time ? toLocalInput(s.demoMode.time) : '' });
-  if (!s.demoMode.time) union.live.demoTime().then(t => { demoTime.value = toLocalInput(t); }).catch(() => {});
-
   // ---------- Data & privacy ----------
   const tokenInput = h('input.input', { type: 'password', placeholder: s.hasToken ? `Saved (${s.tokenPreview})` : 'eyJ…' });
   const tmdbLine = h('span.status-line', {}, h('span.status-dot'), 'Not tested');
@@ -227,7 +222,7 @@ Views.settings = async function settingsView(root) {
     ['efenow/watcharoo', 'no license', 'Where-to-watch per country from TMDB.', 'We turn it into a decision: watch now / needs VPN / not yours.'],
     ['AlfreMK/watchwhere', 'MIT', 'Change country, see which platform has a show.', 'We detect your real country automatically, even through a VPN.'],
     ['Electronic-Mango/simple-justwatch-python-api', 'MIT', 'Reverse-engineered JustWatch’s private GraphQL API.', 'We ported its queries to JavaScript for exact title/episode links.'],
-    ['jolpica/jolpica-f1', 'Apache-2.0', 'Free Formula 1 schedule API (Ergast successor).', 'Powers Live Now, Up Next countdowns and demo time.'],
+    ['jolpica/jolpica-f1', 'Apache-2.0', 'Free Formula 1 schedule API (Ergast successor).', 'Powers Live Now and Up Next countdowns.'],
   ];
   const creditsRow = h('div.set-row.stacked', {},
     h('div.set-label', {}, 'Built on these open-source projects', h('small', {}, 'What each one did → what Union adds on top. Full licenses in CREDITS.md.')),
@@ -238,7 +233,7 @@ Views.settings = async function settingsView(root) {
   // ---------- page ----------
   const SECTIONS = [
     ['services', 'Services'], ['order', 'Play order'], ['playback', 'Playback'], ['region', 'Region & VPN'],
-    ['appearance', 'Appearance'], ['live', 'Live sports'], ['data', 'Data & privacy'], ['about', 'About'],
+    ['appearance', 'Appearance'], ['data', 'Data & privacy'], ['about', 'About'],
   ];
   const nav = h('nav.set-nav', {}, SECTIONS.map(([id, label]) => h('button.set-nav-item', {
     'data-target': id, onclick: () => document.getElementById(`set-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
@@ -276,13 +271,6 @@ Views.settings = async function settingsView(root) {
         [...el.children].forEach((b, i) => { b.dataset.themeChoice = ['light', 'dark', 'system'][i]; }); // lets the ◐ button keep this in step
         return el;
       })()))),
-
-    section('live', 'Live sports', 'Nothing in F1 is live at 1:45 PM on 30 Oct. Demo time pretends it’s during a session so the Live page shows a LIVE event (clearly labelled). Play still opens the real FanCode page.', card(
-      row('Demo time', s.demoMode.enabled ? 'On: “DEMO TIME” shows in the top bar.' : 'Off: real time.', demoTime),
-      row('', null,
-        h('button.btn.btn-glass.btn-sm', { onclick: async () => { demoTime.value = toLocalInput(await union.live.demoTime()); } }, 'Next session +10 min'),
-        h('button.btn.btn-primary.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: true, time: new Date(demoTime.value).toISOString() } }); App.refreshChrome(); toast('Demo time on'); } }, 'Turn on'),
-        h('button.btn.btn-glass.btn-sm', { onclick: async () => { await save({ demoMode: { enabled: false, time: null } }); App.refreshChrome(); toast('Demo time off'); } }, 'Use real time')))),
 
     section('data', 'Data & privacy', 'Everything is stored on this Mac only. Union never stores your streaming passwords.', card(
       row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,

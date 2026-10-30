@@ -34,7 +34,6 @@ window.App = (() => {
   async function refreshChrome() {
     const s = await union.settings.get();
     U.set({ settings: s });
-    document.getElementById('demoChip').classList.toggle('hidden', !s.demoMode?.enabled);
     try {
       const live = await union.live.list();
       document.getElementById('liveTab').innerHTML = live.live.length ? '<span class="dot"></span>Live' : 'Live';
