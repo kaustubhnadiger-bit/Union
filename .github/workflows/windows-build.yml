@@ -35,8 +35,13 @@ jobs:
       - name: Install castLabs EVS tools
         run: python -m pip install --upgrade castlabs-evs
 
-      - name: Install dependencies (castLabs Electron for Windows)
+      - name: Install dependencies
         run: npm ci
+
+      # castLabs' electron package has no install hook: its own install-electron command
+      # downloads the Windows build into node_modules/electron/dist.
+      - name: Download castLabs Electron for Windows
+        run: node node_modules/electron/install.js
 
       - name: Check every source file parses
         shell: bash
