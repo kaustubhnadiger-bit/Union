@@ -17,3 +17,6 @@ npm-debug.log*
 
 # Presentation notes (local only)
 Union-Presentation-Script.pdf
+
+# TMDB key copied into the signed app at build time (scripts/bundle-tmdb-key.js). Never commit.
+src/services/bundled-key.json

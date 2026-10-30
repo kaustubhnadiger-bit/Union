@@ -8,8 +8,8 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --mac --dir --arm64",
-    "dist:dmg": "electron-builder --mac dmg --arm64",
+    "dist": "node scripts/bundle-tmdb-key.js && electron-builder --mac --dir --arm64",
+    "dist:dmg": "node scripts/bundle-tmdb-key.js && electron-builder --mac dmg --arm64",
     "evs:signup": "python3 -m castlabs_evs.account signup",
     "evs:verify": "python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64"
   },

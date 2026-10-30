@@ -32,9 +32,10 @@ const DEFAULTS = {
 let cache = null;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
-// Reads TMDB_READ_ACCESS_TOKEN from the project's .env (development only),
-// so the owner never has to paste it into the app by hand.
+// Where a missing TMDB token comes from: the key bundled into your own signed build
+// (scripts/bundle-tmdb-key.js), else the project's .env (development).
 function tokenFromEnvFile() {
+  try { const t = require('./bundled-key.json').tmdbToken; if (t) return t; } catch { /* not bundled */ }
   const candidates = [path.join(__dirname, '..', '..', '.env'), path.join(process.cwd(), '.env')];
   for (const p of candidates) {
     try {
