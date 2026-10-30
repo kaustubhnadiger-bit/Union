@@ -32,7 +32,22 @@ const nordVpnApps = isWin
   ? ['C:\\Program Files\\NordVPN\\NordVPN.exe', 'C:\\Program Files (x86)\\NordVPN\\NordVPN.exe']
   : ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'];
 
+// Apple TV hand-off (Apple refuses third-party players, error -1002). Mac: Apple's TV app via its
+// videos:// link. Windows: the same title on tv.apple.com in the default browser. TODO on a Windows
+// PC: check whether Apple's TV app for Windows (Microsoft Store) accepts direct links.
+const appleTvTarget = isWin ? 'your browser' : 'Apple’s TV app';
+function appleTvLink(webUrl) {
+  const url = new URL(webUrl);
+  for (const p of [...url.searchParams.keys()]) if (!['showId', 'playableId'].includes(p)) url.searchParams.delete(p);
+  if (isWin) return url.toString();
+  url.searchParams.set('action', 'play'); // makes the Mac TV app start playback straight away
+  return `videos://${url.host}${url.pathname}${url.search}`;
+}
+
+// Close the player: ⌘W on Mac, Ctrl+W on Windows (Esc on both).
+const isCloseShortcut = input => (isWin ? input.control : input.meta) && input.key.toLowerCase() === 'w';
+
 // What encrypts the NordVPN password (Electron's safeStorage): Keychain on Mac, DPAPI on Windows.
 const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
 
-module.exports = { isWin, isMac, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore };
+module.exports = { isWin, isMac, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore, appleTvTarget, appleTvLink, isCloseShortcut };

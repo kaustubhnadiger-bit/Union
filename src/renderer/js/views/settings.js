@@ -203,7 +203,7 @@ Views.settings = async function settingsView(root) {
           h('li', {}, 'Sign you out of every streaming service'),
           h('li', {}, U.isWin ? 'Remove your NordVPN login' : 'Remove your NordVPN login (and its Keychain entry)'),
           h('li', {}, 'Delete your settings, Continue Watching, My List and all caches'),
-          h('li', {}, info.packaged ? 'Move Union to the Trash, then quit' : 'Quit (this is a development build, so the app files stay)'))),
+          h('li', {}, info.packaged ? (U.isWin ? 'Uninstall Union, then quit' : 'Move Union to the Trash, then quit') : 'Quit (this is a development build, so the app files stay)'))),
       actions: [{ label: 'Cancel' }, { label: 'Delete everything', danger: true, onClick: async () => {
         document.body.append(h('div.goodbye', {}, h('div.splash-mark'), h('div', {}, 'Removing Union…')));
         try { await union.app.uninstall(); } catch (e) { document.querySelector('.goodbye')?.remove(); toast(`Couldn’t delete: ${e.message}`, { error: true }); }
@@ -246,7 +246,7 @@ Views.settings = async function settingsView(root) {
 
     section('playback', 'Playback', null, card(
       row('Playback engine', 'castLabs Electron with Google’s Widevine. Netflix & Prime need the signed build.', engineLine),
-      row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
+      row(`Open Apple TV titles in ${U.appleTvTarget}`, U.isWin ? 'Apple refuses to license the in-app player (error -1002), so Apple TV plays on tv.apple.com in your browser.' : 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
       row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
 
     section('region', 'Region & VPN', `Union uses NordVPN for the player only; the rest of your ${U.device} is untouched. The VPN switch is in the top bar.`, card(

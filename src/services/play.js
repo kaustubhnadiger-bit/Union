@@ -12,7 +12,7 @@ const RECOMMENDED = [
   { key: 'netflix', reason: 'Plays inside Union, picks your profile and the exact episode.' },
   { key: 'hotstar', reason: 'Plays inside Union with exact-episode links.' },
   { key: 'prime', reason: 'Plays inside Union (signed build).' },
-  { key: 'appletv', reason: 'Plays in Apple’s TV app, so you leave Union.' },
+  { key: 'appletv', reason: `Plays in ${require('../platform').appleTvTarget}, so you leave Union.` },
   { key: 'fancode', reason: 'Live sports only.' },
 ];
 

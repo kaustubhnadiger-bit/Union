@@ -1,0 +1,87 @@
+# Builds the Windows installer on GitHub's Windows machines, then starts it to check it works.
+# Plan: docs/windows-port-plan.md (Phase 6 "GitHub Actions builds", brought forward).
+#
+# Optional repository secrets (Settings → Secrets and variables → Actions):
+#   EVS_ACCOUNT_NAME, EVS_PASSWD   castLabs EVS login → the build is VMP-signed (Netflix/Prime play)
+#   TMDB_READ_ACCESS_TOKEN         bundled into the installer (otherwise setup asks for a key)
+# Without them the workflow still builds and tests an unsigned, keyless installer.
+name: Windows build
+
+on:
+  push:
+    branches: [windows]
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      EVS_NO_ASK: '1'
+      HAS_EVS: ${{ secrets.EVS_ACCOUNT_NAME != '' && secrets.EVS_PASSWD != '' }}
+      HAS_TMDB: ${{ secrets.TMDB_READ_ACCESS_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install castLabs EVS tools
+        run: python -m pip install --upgrade castlabs-evs
+
+      - name: Install dependencies (castLabs Electron for Windows)
+        run: npm ci
+
+      - name: Check every source file parses
+        shell: bash
+        run: for f in main.js preload.js $(find src scripts -name '*.js'); do node --check "$f" || exit 1; done
+
+      - name: Log in to castLabs EVS
+        if: env.HAS_EVS == 'true'
+        env:
+          EVS_ACCOUNT_NAME: ${{ secrets.EVS_ACCOUNT_NAME }}
+          EVS_PASSWD: ${{ secrets.EVS_PASSWD }}
+        run: |
+          python -m castlabs_evs.account refresh -A "$env:EVS_ACCOUNT_NAME" -P "$env:EVS_PASSWD"
+          if ($LASTEXITCODE -ne 0) { python -m castlabs_evs.account reauth }
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Add the TMDB key (bundled into the installer)
+        if: env.HAS_TMDB == 'true'
+        shell: bash
+        env:
+          TMDB: ${{ secrets.TMDB_READ_ACCESS_TOKEN }}
+        run: printf 'TMDB_READ_ACCESS_TOKEN=%s\n' "$TMDB" > .env
+
+      - name: Build the installer
+        env:
+          UNION_REQUIRE_VMP: ${{ env.HAS_EVS == 'true' && '1' || '' }}
+        run: npm run dist:win
+
+      - name: Check the castLabs VMP signature
+        if: env.HAS_EVS == 'true'
+        run: python -m castlabs_evs.vmp verify-pkg release/win-unpacked
+
+      - name: Smoke test (start Union, check the first-run setup appears)
+        run: node scripts/ci-smoke.mjs release/win-unpacked/Union.exe smoke
+
+      - name: Upload the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Union-windows-installer
+          path: release/*-setup.exe
+          retention-days: 14
+
+      - name: Upload smoke-test screenshot and log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test
+          path: smoke/
+          retention-days: 14

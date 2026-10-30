@@ -54,15 +54,9 @@ const PROVIDERS = [
     loginUrl: 'https://tv.apple.com/in',
     homeUrl: 'https://tv.apple.com/in',
     searchUrl: q => `https://tv.apple.com/in/search?term=${encodeURIComponent(q)}`,
-    // Apple's TV app on macOS registers the "videos://" scheme (checked in TV.app's Info.plist).
-    // Same path as the web link; affiliate/tracking params dropped, showId/playableId kept.
-    // action=play makes the TV app start playback straight away (tested on macOS 27, 29 Oct).
-    nativeUrl: u => {
-      const url = new URL(u);
-      for (const p of [...url.searchParams.keys()]) if (!['showId', 'playableId'].includes(p)) url.searchParams.delete(p);
-      url.searchParams.set('action', 'play');
-      return `videos://${url.host}${url.pathname}${url.search}`;
-    },
+    // Apple's TV app on macOS registers the "videos://" scheme (checked in TV.app's Info.plist);
+    // on Windows the same title opens on tv.apple.com in the browser. See src/platform.js.
+    nativeUrl: u => require('../platform').appleTvLink(u),
   },
   {
     key: 'fancode',

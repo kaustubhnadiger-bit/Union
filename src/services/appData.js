@@ -1,16 +1,18 @@
-// Union's own files on this Mac: "Clear cache" and "Delete Union completely" (Settings → Data & privacy).
+// Union's own files on this computer: "Clear cache" and "Delete Union completely" (Settings → Data & privacy).
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 const { app, session, shell } = require('electron');
+const platform = require('../platform');
 
 // Same as "appId" in package.json. Hard-coded: electron-builder strips the "build" section from
 // the packaged package.json, so reading it there crashed the signed app at startup.
 const APP_ID = 'com.theunion.app';
 const LIB = path.join(os.homedir(), 'Library');
-// Builds from 29–30 Oct put the TMDB cache in a separate "Union" folder by mistake.
-const STRAY = path.join(LIB, 'Application Support', 'Union');
+// Builds from 29–30 Oct put the TMDB cache in a separate "Union" folder by mistake
+// (~/Library/Application Support/Union on Mac; %APPDATA%\Union on Windows).
+const STRAY = path.join(app.getPath('appData'), 'Union');
 // Test hook: run against a throwaway data folder, never touching the real one, the Keychain or the app.
 const TEST = Boolean(process.env.UNION_USER_DATA);
 
@@ -63,7 +65,7 @@ async function clearCache(caches) {
 function leftovers() {
   if (TEST) return [app.getPath('userData')];
   const out = [app.getPath('userData'), STRAY];
-  if (app.isPackaged) {
+  if (app.isPackaged && platform.isMac) {
     out.push(path.join(LIB, 'Preferences', `${APP_ID}.plist`), path.join(LIB, 'Saved Application State', `${APP_ID}.savedState`),
       path.join(LIB, 'Caches', APP_ID), path.join(LIB, 'HTTPStorages', APP_ID), path.join(LIB, 'Logs', 'Union'));
   }
@@ -91,6 +93,7 @@ async function uninstall({ vpn, auth, player }) {
   }
   auth.forgetAll();
   vpn.clearCredentials();
+  if (platform.isWin) return uninstallWindows(paths);
   // 2. The app goes to the Trash (packaged builds only; never the Electron used for development).
   let trashed = null;
   const bundle = path.resolve(process.execPath, '..', '..', '..');
@@ -107,6 +110,23 @@ async function uninstall({ vpn, auth, player }) {
   spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
   setTimeout(() => app.exit(0), 400);
   return { paths, trashed };
+}
+
+// Windows: after Union quits, a hidden PowerShell deletes the data folders, then runs the installer's
+// own uninstaller silently (removes the app, Start menu and desktop shortcuts). No Keychain step:
+// the key that encrypts the VPN password lives inside the data folder (DPAPI).
+function uninstallWindows(paths) {
+  const uninstaller = path.join(path.dirname(process.execPath), 'Uninstall Union.exe');
+  const runUninstaller = app.isPackaged && !TEST && fs.existsSync(uninstaller);
+  const q = s => `'${String(s).replace(/'/g, "''")}'`; // PowerShell single-quoted string
+  const script = [
+    `Wait-Process -Id ${process.pid} -ErrorAction SilentlyContinue`, 'Start-Sleep -Seconds 1',
+    ...paths.map(p => `Remove-Item -LiteralPath ${q(p)} -Recurse -Force -ErrorAction SilentlyContinue`),
+    ...(runUninstaller ? [`Start-Process -FilePath ${q(uninstaller)} -ArgumentList '/S'`] : []),
+  ].join('; ');
+  spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  setTimeout(() => app.exit(0), 400);
+  return { paths, trashed: runUninstaller ? uninstaller : null };
 }
 
 module.exports = { tidyStrayFolder, cacheSize, clearCache, uninstall, isTest: TEST };

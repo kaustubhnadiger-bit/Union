@@ -1,5 +1,5 @@
 // Player window: loads the service's OFFICIAL page in a persistent session (logins are kept),
-// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to Union.
+// fullscreen, with our recipe injected. Closing it (✕, Esc, ⌘W / Ctrl+W) brings you back to Union.
 // Playback uses castLabs' Widevine CDM only — we never touch or extract DRM.
 const { BrowserWindow } = require('electron');
 const { byKey } = require('../services/providers');
@@ -78,10 +78,10 @@ function open(opts) {
       onEvent({ ...msg, service: current?.service, title: current?.title, tmdb: current?.tmdb });
     });
 
-    // Esc / Cmd+W → back to the app.
+    // Esc / ⌘W (Mac) / Ctrl+W (Windows) → back to the app.
     wc.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown') return;
-      if (input.key === 'Escape' || (input.meta && input.key.toLowerCase() === 'w')) { event.preventDefault(); close(); }
+      if (input.key === 'Escape' || platform.isCloseShortcut(input)) { event.preventDefault(); close(); }
     });
 
     // Popups: allow sign-in popups on the provider's own domains, block everything else.
