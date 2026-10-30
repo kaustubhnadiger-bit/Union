@@ -72,5 +72,10 @@ window.U = (() => {
   const set = patch => { Object.assign(state, patch); subs.forEach(fn => fn(state)); };
   const subscribe = fn => { subs.add(fn); return () => subs.delete(fn); };
 
-  return { img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
+  // Mac vs Windows wording (src/platform.js has the main-process side).
+  const isWin = window.union?.platform === 'win32';
+  const device = isWin ? 'PC' : 'Mac';
+  const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
+
+  return { isWin, device, secretStore, img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
 })();

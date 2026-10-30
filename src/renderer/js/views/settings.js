@@ -1,4 +1,4 @@
-// Settings, laid out like macOS System Settings: a section list on the left, grouped cards on the right.
+// Settings, laid out like macOS System Settings (same layout on Windows): a section list on the left, grouped cards on the right.
 Views.settings = async function settingsView(root) {
   const { h, toast, flag, countryName, state } = U;
   const s = await union.settings.get();
@@ -150,7 +150,7 @@ Views.settings = async function settingsView(root) {
   };
   renderWhere(false);
 
-  // NordVPN service credentials: typed here by you, password encrypted with the macOS Keychain.
+  // NordVPN service credentials: typed here by you, password encrypted by the OS (Keychain / DPAPI).
   const nordUser = h('input.input', { value: s.nord?.username || '', placeholder: 'Service username', autocomplete: 'off', spellcheck: 'false' });
   const nordPass = h('input.input', { type: 'password', placeholder: s.nord?.hasPassword ? 'Saved (encrypted). Type to replace' : 'Service password', autocomplete: 'new-password' });
   const nordLine = h('span.status-line', {}, h(`span.status-dot${s.nord?.hasPassword ? '.ok' : ''}`), s.nord?.hasPassword ? 'Login saved' : 'Not set up');
@@ -201,7 +201,7 @@ Views.settings = async function settingsView(root) {
         h('p', {}, 'This can’t be undone. Union will:'),
         h('ul.delete-list', {},
           h('li', {}, 'Sign you out of every streaming service'),
-          h('li', {}, 'Remove your NordVPN login (and its Keychain entry)'),
+          h('li', {}, U.isWin ? 'Remove your NordVPN login' : 'Remove your NordVPN login (and its Keychain entry)'),
           h('li', {}, 'Delete your settings, Continue Watching, My List and all caches'),
           h('li', {}, info.packaged ? 'Move Union to the Trash, then quit' : 'Quit (this is a development build, so the app files stay)'))),
       actions: [{ label: 'Cancel' }, { label: 'Delete everything', danger: true, onClick: async () => {
@@ -249,7 +249,7 @@ Views.settings = async function settingsView(root) {
       row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
       row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
 
-    section('region', 'Region & VPN', 'Union uses NordVPN for the player only; the rest of your Mac is untouched. The VPN switch is in the top bar.', card(
+    section('region', 'Region & VPN', `Union uses NordVPN for the player only; the rest of your ${U.device} is untouched. The VPN switch is in the top bar.`, card(
       row('You appear to be in', null, whereLine, h('button.btn.btn-glass.btn-sm', { onclick: () => renderWhere(true) }, 'Check again')),
       row('Home country', 'Availability is judged against this when no VPN is on.', h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
       row('VPN mode', s.vpnMode === 'auto' ? 'Automatic: Play picks the region, connects and plays; Cancel or leaving the show turns it off.' : 'Manual: you flip the VPN switch in the top bar.',
@@ -258,7 +258,7 @@ Views.settings = async function settingsView(root) {
       card(
         h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
-            h('small', {}, 'Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this Mac; the password is encrypted by the macOS Keychain.')),
+            h('small', {}, `Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this ${U.device}; the password is encrypted by ${U.secretStore}.`)),
           h('div.nord-form', {}, nordUser, nordPass,
             h('button.btn.btn-primary.btn-sm', { onclick: saveNord }, 'Save & test'),
             s.nord?.hasPassword ? h('button.btn.btn-glass.btn-sm', { onclick: () => U.modal({ title: 'Remove NordVPN login?', body: 'The VPN switch will stop working until you add it again.', actions: [{ label: 'Cancel' }, { label: 'Remove', primary: true, onClick: async () => { await union.vpn.clearLogin(); toast('NordVPN login removed'); V.refresh(); App.route(); } }] }) }, 'Remove') : null),
@@ -272,7 +272,7 @@ Views.settings = async function settingsView(root) {
         return el;
       })()))),
 
-    section('data', 'Data & privacy', 'Everything is stored on this Mac only. Union never stores your streaming passwords.', card(
+    section('data', 'Data & privacy', `Everything is stored on this ${U.device} only. Union never stores your streaming passwords.`, card(
       row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,
         h('button.btn.btn-glass.btn-sm', { onclick: async () => { if (tokenInput.value.trim()) { await save({ tmdbToken: tokenInput.value.trim() }); tokenInput.value = ''; } testTmdb(); } }, 'Save & test'), tmdbLine),
       row('Continue Watching history', 'Forget everything you’ve played in Union.', h('button.btn.btn-glass.btn-sm', { onclick: () => confirm('Clear Continue Watching?', 'Your progress on the services themselves isn’t affected.', 'Clear', async () => { await union.history.clear(); toast('Watch history cleared'); }) }, 'Clear…')),
@@ -287,7 +287,7 @@ Views.settings = async function settingsView(root) {
       creditsRow)));
 
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only.'))),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, `Saved on this ${U.device} only.`))),
     h('div.set-layout', {}, nav, content)));
 
   // Highlight the section you're looking at in the left list.

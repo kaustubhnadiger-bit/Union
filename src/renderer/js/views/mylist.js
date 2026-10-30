@@ -12,7 +12,7 @@ Views.mylist = async function mylist(root) {
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading your list…'));
   const segEl = h('div.seg.mylist-seg');
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'My List'), h('div.page-sub', {}, 'Saved on this Mac. Add titles with “＋ My List” on any details page.')), segEl),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'My List'), h('div.page-sub', {}, `Saved on this ${U.device}. Add titles with “＋ My List” on any details page.`)), segEl),
     body));
 
   let items = [];

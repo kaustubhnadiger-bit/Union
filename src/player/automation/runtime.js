@@ -57,17 +57,17 @@ module.exports = function unionRuntime(params, recipe) {
       style.id = '__union_style';
       style.textContent = `
         #__union_close{position:fixed;top:18px;left:18px;z-index:2147483647;width:38px;height:38px;border-radius:50%;
-          border:0;background:rgba(30,30,32,.72);color:#fff;font:600 20px/38px -apple-system,system-ui;cursor:pointer;
+          border:0;background:rgba(30,30,32,.72);color:#fff;font:600 20px/38px -apple-system,"Segoe UI",system-ui;cursor:pointer;
           backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 18px rgba(0,0,0,.35);transition:opacity .4s}
         #__union_close:hover{background:rgba(60,60,64,.9)}
         #__union_close.__idle{opacity:0}
         #__union_veil{position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;flex-direction:column;align-items:center;pointer-events:none;
-          justify-content:center;gap:18px;color:#f5f5f7;font:500 17px -apple-system,system-ui;transition:opacity .5s}
+          justify-content:center;gap:18px;color:#f5f5f7;font:500 17px -apple-system,"Segoe UI",system-ui;transition:opacity .5s}
         #__union_veil.__gone{opacity:0;pointer-events:none}
         #__union_veil .__spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:__uspin 1s linear infinite}
         #__union_veil small{color:#a1a1a6;font-size:13px}
         #__union_cancel{pointer-events:auto;margin-top:8px;height:40px;padding:0 28px;border:0;border-radius:999px;background:#fff;color:#000;
-          font:600 15px -apple-system,system-ui;cursor:pointer;transition:transform .15s}
+          font:600 15px -apple-system,"Segoe UI",system-ui;cursor:pointer;transition:transform .15s}
         #__union_cancel:hover{transform:scale(1.04)}
         #__union_cancel:active{transform:scale(.97)}
         @keyframes __uspin{to{transform:rotate(360deg)}}`;

@@ -104,7 +104,9 @@ window.App = (() => {
   }, 300);
   input.addEventListener('input', go);
   input.addEventListener('keydown', e => { if (e.key === 'Escape') { input.value = ''; input.blur(); } });
-  document.addEventListener('keydown', e => { if ((e.metaKey && e.key === 'f') || (e.key === '/' && document.activeElement !== input)) { e.preventDefault(); input.focus(); } });
+  document.body.classList.add(U.isWin ? 'win' : 'mac'); // CSS: where the window buttons sit
+  // ⌘F on Mac, Ctrl+F on Windows (and / anywhere) focuses search.
+  document.addEventListener('keydown', e => { if (((U.isWin ? e.ctrlKey : e.metaKey) && e.key === 'f') || (e.key === '/' && document.activeElement !== input)) { e.preventDefault(); input.focus(); } });
 
   // ---------- filters ----------
   document.getElementById('filterBtn').addEventListener('click', F.open);

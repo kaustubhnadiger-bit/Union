@@ -10,6 +10,7 @@ const tmdb = require('./src/services/tmdb');
 const region = require('./src/services/region');
 const catalog = require('./src/services/catalog');
 const providers = require('./src/services/providers');
+const platform = require('./src/platform');
 const live = require('./src/services/live');
 const vpn = require('./src/services/vpn');
 const play = require('./src/services/play');
@@ -45,7 +46,7 @@ function createMainWindow() {
   nativeTheme.themeSource = s.theme;
   mainWindow = new BrowserWindow({
     width: 1440, height: 900, minWidth: 980, minHeight: 640,
-    titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 },
+    ...platform.mainWindowChrome({ dark: nativeTheme.shouldUseDarkColors }),
     backgroundColor: nativeTheme.shouldUseDarkColors ? '#000000' : '#f5f5f7',
     show: false,
     webPreferences: {
@@ -250,8 +251,21 @@ handle('shell:open', url => {
 
 function safeStatus() { try { return components.status(); } catch { return {}; } }
 
+// ---------- one Union at a time ----------
+// macOS already opens the running copy; Windows would start a second one.
+const firstInstance = app.requestSingleInstanceLock();
+if (!firstInstance) app.quit();
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show(); mainWindow.focus();
+});
+
 // ---------- startup ----------
 app.whenReady().then(async () => {
+  if (!firstInstance) return;
+  // Windows draws its title-bar buttons itself: keep them readable after a light/dark switch (no-op on Mac).
+  nativeTheme.on('updated', () => platform.updateTitleBar(mainWindow, nativeTheme.shouldUseDarkColors));
   app.userAgentFallback = cleanUserAgent(app.userAgentFallback);
   const streaming = session.fromPartition('persist:streaming');
   streaming.setUserAgent(cleanUserAgent(streaming.getUserAgent()));

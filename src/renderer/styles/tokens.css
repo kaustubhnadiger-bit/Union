@@ -1,6 +1,6 @@
 /* Design tokens. Dark is the default look; light mirrors it. "System" follows macOS. */
 :root {
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", "Helvetica Neue", sans-serif;
   --radius-sm: 8px;
   --radius: 12px;
   --radius-lg: 16px;

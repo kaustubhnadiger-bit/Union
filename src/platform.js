@@ -1,0 +1,38 @@
+// Everything that differs between macOS and Windows lives here, so the rest of Union stays
+// one codebase. See docs/windows-port-plan.md. Rule: the Mac behaviour must not change.
+const isWin = process.platform === 'win32';
+const isMac = process.platform === 'darwin';
+
+const NAV_HEIGHT = 64; // keep in step with --nav-h in tokens.css
+
+// Windows draws its own — ☐ ✕ buttons over the right end of our top bar; they need to
+// match the theme (light or dark) the window is showing.
+const titleBarOverlay = dark => ({ color: '#00000000', symbolColor: dark ? '#f5f5f7' : '#1d1d1f', height: NAV_HEIGHT });
+
+// Main window frame: Mac puts the traffic lights inside our top bar (top-left).
+function mainWindowChrome({ dark = true } = {}) {
+  return isWin
+    ? { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlay(dark) }
+    : { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 18, y: 20 } };
+}
+
+// Player window: fullscreen while playing; the login window is a normal window, which on
+// Windows only has close/minimise buttons if we ask for the overlay.
+function playerWindowChrome() {
+  return isWin ? { titleBarStyle: 'hidden', titleBarOverlay: titleBarOverlay(true) } : { titleBarStyle: 'hidden' };
+}
+
+// Keep the Windows buttons readable after a light/dark switch. Nothing to do on Mac.
+function updateTitleBar(win, dark) {
+  if (isWin && win && !win.isDestroyed()) win.setTitleBarOverlay(titleBarOverlay(dark));
+}
+
+// Where the NordVPN app is installed ("Open NordVPN app" button).
+const nordVpnApps = isWin
+  ? ['C:\\Program Files\\NordVPN\\NordVPN.exe', 'C:\\Program Files (x86)\\NordVPN\\NordVPN.exe']
+  : ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'];
+
+// What encrypts the NordVPN password (Electron's safeStorage): Keychain on Mac, DPAPI on Windows.
+const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
+
+module.exports = { isWin, isMac, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore };

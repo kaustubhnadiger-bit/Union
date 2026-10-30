@@ -134,7 +134,7 @@ window.Setup = (() => {
         },
         look: () => [
           ...head('Pick a look', 'Change it any time in Settings → Appearance.'),
-          h('div.setup-tiles.three', {}, [['dark', 'Dark'], ['light', 'Light'], ['system', 'Match my Mac']].map(([v, l]) =>
+          h('div.setup-tiles.three', {}, [['dark', 'Dark'], ['light', 'Light'], ['system', `Match my ${U.device}`]].map(([v, l]) =>
             h(`button.setup-tile.theme-${v}${choice.theme === v ? '.on' : ''}`, { onclick: () => { choice.theme = v; applyTheme(v); render(); } }, h('span.theme-swatch'), h('b', {}, l)))),
           foot({ label: 'Start watching', onClick: finish }),
         ],

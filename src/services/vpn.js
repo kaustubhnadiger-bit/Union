@@ -8,6 +8,7 @@
 // server API (api.nordvpn.com). Checked 29 Oct 2026: ~150 countries (no China: NordVPN has no
 // servers there). A local bridge (proxyBridge.js) does the login so no prompt ever appears.
 const { session, shell, safeStorage } = require('electron');
+const platform = require('../platform');
 const { execFile } = require('child_process');
 const fs = require('fs');
 const settings = require('./settings');
@@ -59,7 +60,7 @@ async function serversIn(code) {
   }));
 }
 
-// ---------- credentials (password encrypted with the macOS Keychain via safeStorage) ----------
+// ---------- credentials (password encrypted by safeStorage: macOS Keychain / Windows DPAPI) ----------
 function credentials() {
   const n = settings.get().nord || {};
   if (!n.username || !n.passwordEnc) return null;
@@ -70,7 +71,7 @@ function credentials() {
 function saveCredentials(username, password) {
   const patch = { ...(settings.get().nord || {}), username: (username || '').trim() };
   if (password) {
-    if (!safeStorage.isEncryptionAvailable()) throw new Error('macOS Keychain encryption is not available');
+    if (!safeStorage.isEncryptionAvailable()) throw new Error(`Password encryption by ${platform.secretStore} is not available`);
     patch.passwordEnc = safeStorage.encryptString(password).toString('base64');
   }
   settings.update({ nord: patch });
@@ -172,11 +173,12 @@ async function applyFromSettings() {
   if (!active) { await ses().setProxy({ mode: 'direct' }); settings.update({ vpnOn: false }); }
 }
 
-// Opens the NordVPN Mac app.
+// Opens the NordVPN app (installed paths per platform; on Mac, Launch Services can also find it).
 function openVpnApp() {
-  const found = ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'].find(p => fs.existsSync(p));
+  const found = platform.nordVpnApps.find(p => fs.existsSync(p));
   if (found) { shell.openPath(found); return true; }
-  execFile('open', ['-a', 'NordVPN'], () => {});
+  if (platform.isMac) execFile('open', ['-a', 'NordVPN'], () => {});
+  else shell.openExternal('https://nordvpn.com/download/');
   return false;
 }
 

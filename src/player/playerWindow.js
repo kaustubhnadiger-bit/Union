@@ -3,6 +3,7 @@
 // Playback uses castLabs' Widevine CDM only — we never touch or extract DRM.
 const { BrowserWindow } = require('electron');
 const { byKey } = require('../services/providers');
+const platform = require('../platform');
 const runtime = require('./automation/runtime');
 
 const RECIPES = {
@@ -52,7 +53,7 @@ function open(opts) {
     player = new BrowserWindow({
       width: 1280, height: 800, backgroundColor: '#000000', show: false,
       title: provider ? `${provider.name} · Union` : 'Union',
-      titleBarStyle: 'hidden',
+      ...platform.playerWindowChrome(),
       webPreferences: {
         partition: 'persist:streaming', // shared, persistent cookies = log in once
         contextIsolation: true, nodeIntegration: false, sandbox: true,

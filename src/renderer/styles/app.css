@@ -21,6 +21,8 @@ img { display: block; }
   border-bottom: 1px solid var(--line); -webkit-app-region: drag;
 }
 .nav > * { -webkit-app-region: no-drag; }
+/* Windows: no traffic lights on the left; its — ☐ ✕ buttons sit over the right end instead (src/platform.js). */
+body.win .nav { padding: 0 150px 0 22px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 17px; letter-spacing: -.2px; margin-right: 6px; white-space: nowrap; }
 .brand-mark { width: 26px; height: 26px; border-radius: 7px; background: conic-gradient(from 200deg, #ff375f, #ff9f0a, #30d158, #64d2ff, #bf5af2, #ff375f); display: grid; place-items: center; }
 .brand-mark::after { content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--bg); }
