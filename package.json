@@ -8,11 +8,11 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "dist": "node scripts/bundle-tmdb-key.js && electron-builder --mac --dir --arm64",
-    "dist:dmg": "node scripts/bundle-tmdb-key.js && electron-builder --mac dmg --arm64 -c.directories.output=release",
-    "dist:dmg:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --mac dmg --arm64 -c.directories.output=release/public",
-    "dist:win": "node scripts/bundle-tmdb-key.js && electron-builder --win nsis --x64 -c.directories.output=release",
-    "dist:win:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --win nsis --x64 -c.directories.output=release/public",
+    "dist": "node scripts/bundle-tmdb-key.js && electron-builder --mac --dir --arm64 --publish never",
+    "dist:dmg": "node scripts/bundle-tmdb-key.js && electron-builder --mac dmg --arm64 -c.directories.output=release --publish never",
+    "dist:dmg:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --mac dmg --arm64 -c.directories.output=release/public --publish never",
+    "dist:win": "node scripts/bundle-tmdb-key.js && electron-builder --win nsis --x64 -c.directories.output=release --publish never",
+    "dist:win:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --win nsis --x64 -c.directories.output=release/public --publish never",
     "evs:signup": "python3 -m castlabs_evs.account signup",
     "evs:verify": "python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64"
   },
