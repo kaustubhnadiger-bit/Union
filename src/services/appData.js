@@ -5,7 +5,9 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { app, session, shell } = require('electron');
 
-const APP_ID = require('../../package.json').build.appId; // com.theunion.app
+// Same as "appId" in package.json. Hard-coded: electron-builder strips the "build" section from
+// the packaged package.json, so reading it there crashed the signed app at startup.
+const APP_ID = 'com.theunion.app';
 const LIB = path.join(os.homedir(), 'Library');
 // Builds from 29–30 Oct put the TMDB cache in a separate "Union" folder by mistake.
 const STRAY = path.join(LIB, 'Application Support', 'Union');
