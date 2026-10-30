@@ -1,6 +1,6 @@
 # Handoff: continuing Union on the Windows PC
 
-**For a new Claude Code session (or anyone) picking this project up.** Written 30 Oct 2026 at the end of the Mac session that built Union 1.0. Read this file and [windows-port-plan.md](windows-port-plan.md) before changing anything.
+**For a new Claude Code session (or anyone) picking this project up.** Written 30 Oct 2026 at the end of the Mac session that built Union 1.0 (updated for 1.0.1 the same day). Read this file and [windows-port-plan.md](windows-port-plan.md) before changing anything.
 
 ---
 
@@ -14,10 +14,10 @@
 
 ## 2. What Union is
 
-An Electron desktop app (castLabs Electron **v44.9.3+wvcus**, which includes Google's Widevine DRM) that puts Netflix, Prime Video, JioHotstar, Apple TV and FanCode in one Apple-TV-style interface: search across services, where-to-watch by country, zero-click Play (picks the profile, opens the exact episode, skips intros), built-in NordVPN for the player window only, Continue Watching with episode + minutes left, IMDb/Rotten Tomatoes/Letterboxd ratings, My List, Coming Soon, Live F1, first-run setup, Clear cache, Delete Union completely.
+An Electron desktop app (castLabs Electron **v44.9.3+wvcus**, which includes Google's Widevine DRM) that puts Netflix, Prime Video, JioHotstar, Apple TV and FanCode in one Apple-TV-style interface: search across services, where-to-watch by country, zero-click Play (picks the profile, opens the exact episode, skips intros), a VPN of your choice (any VPN app such as the free Proton VPN, which Union detects, or NordVPN built in for the player window only), Continue Watching with episode + minutes left, IMDb/Rotten Tomatoes/Letterboxd ratings, My List, Coming Soon, Live F1, first-run setup, Clear cache, Delete Union completely.
 
 - **Repo:** `github.com/SAMURAI-75/Union` (private). README and CREDITS explain features and every open-source project used.
-- **Branches:** `main` = Union 1.0.0 for Mac (tag `v1.0.0`, GitHub release with a keyless DMG). `windows` = the Windows work in progress (this file lives here).
+- **Branches:** `main` = Union **1.0.1** for Mac (tags `v1.0.0`, `v1.0.1`; each GitHub release has a keyless DMG). `windows` = the Windows work in progress, with 1.0.1 merged in (this file lives here).
 - **App id:** `com.theunion.app` (kept from the old name on purpose: changing it would lose saved logins). Data folder: `~/Library/Application Support/The Union` on Mac, `%APPDATA%\The Union` on Windows.
 
 ## 3. Code map
@@ -107,6 +107,7 @@ Windows signature check: `python -m castlabs_evs.vmp verify-pkg release/win-unpa
 
 ### Product decisions to keep
 Only titles one of *your* services can play appear (search, browse, rows). A service switched off in Settings disappears everywhere except My List. No "Available" badge (logos say it). Continue Watching shows "S1 E2 · Name" and "N min left", or nothing, never "… ago". Play order is drag-only. The VPN menu opens from a chevron; the country pill pops out of the VPN switch only while a VPN is on. Unsupported VPN region = plain red bar. Wording must be consistent across the app.
+1.0.1 additions: **Coming Soon** lists only launches on your enabled services (no cinema-only or "platform TBA"). The **Home banner** is built daily from new releases on your services (shows that premiered or started a new season in the last 30 days, new-to-streaming movies) mixed with today's TMDB trending, only titles playable now without a VPN; the old curated list is just a fallback (`catalog.featuredNow`). **VPN is not NordVPN-only:** setting `vpnProvider` = `'app'` (default for new installs: any VPN app; the first-run setup gives step-by-step links for the free Proton VPN; Union re-checks the country on window focus and every 3 min) or `'nord'` (built-in NordVPN, Manual/Automatic; installs that already had a NordVPN login keep it). Proton offers no proxy logins, so it can't be built in. **Google sign-in** pop-ups in the player are denied with a toast pointing to the service's phone/email login: Google blocks sign-in inside apps, and getting round that would mean disguising the app (don't).
 
 ## 7. Where the Windows work stands
 
@@ -116,14 +117,14 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 - Phase 3: NSIS installer (x64, per-user, shortcuts, `build/icon.ico`), Windows VMP signing in `afterSign`.
 - GitHub Actions build: green. Union starts on Windows, shows first-run setup, no JS errors. Installer downloadable from the run's artifacts.
 
-**Not verified yet (needs this PC):** Netflix/Prime playback (CI builds aren't VMP-signed until secrets exist), logins and profile picking, the VPN, Apple TV in the browser, the uninstaller, clicks at 125%/150% display scaling, whether the welcome-screen service logos load (they hadn't in the CI screenshot).
+**Not verified yet (needs this PC):** the Proton VPN install path on Windows (`platform.otherVpnApps`, a guess) and that "Your VPN app" mode notices a Proton connection on Windows, Netflix/Prime playback (CI builds aren't VMP-signed until secrets exist), logins and profile picking, the VPN, Apple TV in the browser, the uninstaller, clicks at 125%/150% display scaling, whether the welcome-screen service logos load (they hadn't in the CI screenshot).
 
 **Next, in order:**
 1. Set up the PC (§4) and run `npm start`: check the Windows title bar, light/dark, and the app basics.
 2. Work through the **test matrix in windows-port-plan.md §5**; fix issues as small commits on `windows`.
 3. Research items: Apple's Windows TV app link scheme (read its `AppxManifest.xml` protocols; if usable, use it in `platform.appleTvLink`); confirm the NordVPN install path; display scaling.
 4. Optional GitHub secrets for signed CI builds (owner adds them; GitHub → repo → Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME`, `EVS_PASSWD`, and `TMDB_READ_ACCESS_TOKEN`.
-5. Release 1.1.0 (plan §Phase 5): bump version, build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
+5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.1), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
 
 ## 8. Gotchas we already hit (don't rediscover them)
 

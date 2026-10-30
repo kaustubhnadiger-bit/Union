@@ -70,10 +70,10 @@ async function list() {
     return [toCard(d, l)];
   }).catch(() => []));
 
-  // 3. Movies: digital releases, then cinema releases, in your region.
+  // 3. Movies coming to streaming (digital releases) in your region. Cinema releases are left out:
+  //    Coming Soon only shows what will land on your services.
   const movieQueries = [
-    tmdb.discover('movie', { region, with_release_type: '4|6', 'release_date.gte': from, 'release_date.lte': to, sort_by: 'popularity.desc' }).then(r => r.results.slice(0, 6)).catch(() => []),
-    tmdb.get('/movie/upcoming', { region }).then(r => r.results.slice(0, 6).map(m => tmdb.card(m, 'movie'))).catch(() => []),
+    tmdb.discover('movie', { region, with_release_type: '4|6', 'release_date.gte': from, 'release_date.lte': to, sort_by: 'popularity.desc' }).then(r => r.results.slice(0, 8)).catch(() => []),
   ];
 
   const [shows, seasons, movies] = await Promise.all([
@@ -89,7 +89,7 @@ async function list() {
 
   const seen = new Set();
   const items = [...seasons, ...detailed.filter(Boolean)]
-    .filter(c => c.launch?.date && c.launch.date >= from)
+    .filter(c => c.launch?.date && c.launch.date >= from && c.launch.service && mine.has(c.launch.service))
     .filter(c => { const k = `${c.type}:${c.id}`; if (seen.has(k)) return false; seen.add(k); return true; })
     .sort((a, b) => a.launch.date.localeCompare(b.launch.date) || (b.popularity || 0) - (a.popularity || 0))
     .slice(0, 24);

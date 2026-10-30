@@ -128,9 +128,10 @@ handle('catalog:filters', () => catalog.filterOptions());
 handle('title:details', async (type, id) => {
   const d = await tmdb.details(type, id);
   const launch = upcoming.launchFor(d); // upcoming premiere / season / release, if any
-  return { ...d, launch: launch && onlyEnabled(launch.service) ? launch : null };
+  // Only launches on one of your streaming services (no cinema-only or "platform TBA" releases).
+  return { ...d, launch: launch?.service && onlyEnabled(launch.service) ? launch : null };
 });
-handle('upcoming:list', async () => (await upcoming.list()).filter(i => onlyEnabled(i.launch?.service)));
+handle('upcoming:list', async () => (await upcoming.list()).filter(i => i.launch?.service && onlyEnabled(i.launch.service)));
 handle('title:ratings', (type, id) => ratings.forTitle(type, id));
 
 // My List: saved titles, returned with today's availability so the tab can group them.
@@ -170,7 +171,7 @@ handle('play:cancel', async () => { pendingPlay++; await vpn.endAutoSession(); p
 handle('play:title', async req => {
   const ticket = ++pendingPlay;
   let r = await play.resolve(req);
-  if (!r.ok && r.reason === 'vpn' && settings.get().vpnMode === 'auto') {
+  if (!r.ok && r.reason === 'vpn' && settings.get().vpnProvider === 'nord' && settings.get().vpnMode === 'auto') {
     const st = await vpn.status();
     const pick = st.hasCredentials && await vpn.bestCountry(r.abroad || {}, play.playOrder());
     if (pick) {

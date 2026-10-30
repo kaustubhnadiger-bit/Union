@@ -138,6 +138,7 @@ async function status(force = false) {
     auto: Boolean(active?.auto),
     country: active?.country || s.vpnCountry || 'US',
     server: active ? { host: active.host, city: active.city, load: active.load } : null,
+    provider: s.vpnProvider === 'nord' ? 'nord' : 'app',
     mode: s.vpnMode === 'auto' ? 'auto' : 'manual',
     hasCredentials: Boolean(credentials()),
     username: s.nord?.username || '',
@@ -173,8 +174,15 @@ async function applyFromSettings() {
   if (!active) { await ses().setProxy({ mode: 'direct' }); settings.update({ vpnOn: false }); }
 }
 
-// Opens the NordVPN app (installed paths per platform; on Mac, Launch Services can also find it).
+// Opens the VPN app for the chosen provider ("Your VPN app" mode: Proton VPN, the free option we
+// guide people to; NordVPN mode: the NordVPN app), or its download page if it isn't installed.
 function openVpnApp() {
+  if (settings.get().vpnProvider !== 'nord') {
+    const proton = platform.otherVpnApps.find(p => fs.existsSync(p));
+    if (proton) { shell.openPath(proton); return true; }
+    shell.openExternal(platform.protonDownload);
+    return false;
+  }
   const found = platform.nordVpnApps.find(p => fs.existsSync(p));
   if (found) { shell.openPath(found); return true; }
   if (platform.isMac) execFile('open', ['-a', 'NordVPN'], () => {});

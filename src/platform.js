@@ -32,6 +32,13 @@ const nordVpnApps = isWin
   ? ['C:\\Program Files\\NordVPN\\NordVPN.exe', 'C:\\Program Files (x86)\\NordVPN\\NordVPN.exe']
   : ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'];
 
+// "Your VPN app" mode: Proton VPN is the free option we guide people to (its own app; Proton
+// offers no proxy logins Union could use). Windows path unconfirmed: check on a real PC.
+const otherVpnApps = isWin
+  ? ['C:\\Program Files\\Proton\\VPN\\ProtonVPN.Launcher.exe']
+  : ['/Applications/Proton VPN.app', '/Applications/ProtonVPN.app'];
+const protonDownload = isWin ? 'https://protonvpn.com/download-windows' : 'https://protonvpn.com/download-macos';
+
 // Apple TV hand-off (Apple refuses third-party players, error -1002). Mac: Apple's TV app via its
 // videos:// link. Windows: the same title on tv.apple.com in the default browser. TODO on a Windows
 // PC: check whether Apple's TV app for Windows (Microsoft Store) accepts direct links.
@@ -50,4 +57,4 @@ const isCloseShortcut = input => (isWin ? input.control : input.meta) && input.k
 // What encrypts the NordVPN password (Electron's safeStorage): Keychain on Mac, DPAPI on Windows.
 const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
 
-module.exports = { isWin, isMac, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore, appleTvTarget, appleTvLink, isCloseShortcut };
+module.exports = { isWin, isMac, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore, appleTvTarget, appleTvLink, isCloseShortcut, otherVpnApps, protonDownload };

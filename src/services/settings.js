@@ -17,6 +17,9 @@ const DEFAULTS = {
   theme: 'system', // 'light' | 'dark' | 'system'
   // VPN (NordVPN, in-app). 'manual' = you flip the switch; 'auto' = Play turns it on (right
   // country), and it turns off when you cancel or leave the show.
+  // Which VPN: 'app' = any VPN app on this computer (e.g. free Proton VPN); Union just notices the
+  // country. 'nord' = NordVPN built into Union (player only, Manual/Automatic, needs a NordVPN login).
+  vpnProvider: 'app',
   vpnMode: 'manual',
   vpnCountry: 'US', // NordVPN country used by the switch (any NordVPN country; least-busy server is picked)
   vpnOn: false, // always false at startup
@@ -55,6 +58,8 @@ function load() {
   if (saved.netflixProfile !== undefined && !saved.profiles) cache.profiles.netflix = saved.netflixProfile;
   delete cache.netflixProfile;
   delete cache.demoMode; // the demo clock was removed after the presentation
+  // Installs from before the VPN choice existed that already use NordVPN keep it.
+  if (saved.vpnProvider === undefined && saved.nord?.passwordEnc) cache.vpnProvider = 'nord';
   if (!cache.tmdbToken) {
     cache.tmdbToken = tokenFromEnvFile();
     if (cache.tmdbToken) save();
