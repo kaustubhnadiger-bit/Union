@@ -86,6 +86,10 @@ function open(opts) {
     // Popups: allow sign-in popups on the provider's own domains, block everything else.
     wc.setWindowOpenHandler(({ url }) => {
       const host = (() => { try { return new URL(url).hostname; } catch { return ''; } })();
+      // Google refuses sign-in inside apps ("This browser or app may not be secure"), and getting
+      // round that would mean disguising Union, so skip the dead-end pop-up and point to the
+      // service's own login (e.g. FanCode's phone number + OTP) instead.
+      if (host === 'accounts.google.com') { onEvent({ type: 'google-signin', service: current?.service }); return { action: 'deny' }; }
       const ok = Object.values(byKey).some(p => p.domains.some(d => host === d || host.endsWith(`.${d}`))) || /(^|\.)(apple|amazon|google)\.com$/.test(host);
       return ok ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, webPreferences: { partition: 'persist:streaming' } } } : { action: 'deny' };
     });

@@ -249,13 +249,16 @@ Views.settings = async function settingsView(root) {
       row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
       row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
 
-    section('region', 'Region & VPN', 'Union uses NordVPN for the player only; the rest of your Mac is untouched. The VPN switch is in the top bar.', card(
+    section('region', 'Region & VPN', s.vpnProvider === 'nord' ? 'Union uses NordVPN for the player only; the rest of your Mac is untouched. The VPN switch is in the top bar.' : 'Use any VPN app (for example the free Proton VPN). Union notices your country by itself; the VPN switch in the top bar lights up while you appear to be abroad.', card(
       row('You appear to be in', null, whereLine, h('button.btn.btn-glass.btn-sm', { onclick: () => renderWhere(true) }, 'Check again')),
       row('Home country', 'Availability is judged against this when no VPN is on.', h('select.input', { onchange: async e => { await save({ homeCountry: e.target.value }); toast('Home country saved'); } }, COUNTRIES.map(c => h('option', { value: c, selected: c === s.homeCountry }, `${flag(c)} ${countryName(c)}`)))),
-      row('VPN mode', s.vpnMode === 'auto' ? 'Automatic: Play picks the region, connects and plays; Cancel or leaving the show turns it off.' : 'Manual: you flip the VPN switch in the top bar.',
-        seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
-      row('VPN country', `Used by the switch (${vpnCountries.length || 'all'} NordVPN countries; NordVPN picks its least-busy server). Automatic mode picks the country per title.`, serverSelect)),
-      card(
+      row('Which VPN', s.vpnProvider === 'nord' ? 'NordVPN built into Union: only the player uses it; Manual or Automatic.' : 'Your own VPN app, on the whole computer (e.g. the free Proton VPN).',
+        seg([['app', 'Your VPN app'], ['nord', 'NordVPN built in']], s.vpnProvider === 'nord' ? 'nord' : 'app', async v => { await save({ vpnProvider: v }); if (v === 'app') await union.vpn.off().catch(() => {}); await V.refresh(); App.route(); toast(v === 'nord' ? 'Using NordVPN built in' : 'Using your VPN app', { ms: 1800 }); })),
+      ...(s.vpnProvider === 'nord' ? [
+        row('VPN mode', s.vpnMode === 'auto' ? 'Automatic: Play picks the region, connects and plays; Cancel or leaving the show turns it off.' : 'Manual: you flip the VPN switch in the top bar.',
+          seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
+        row('VPN country', `Used by the switch (${vpnCountries.length || 'all'} NordVPN countries; NordVPN picks its least-busy server). Automatic mode picks the country per title.`, serverSelect)] : [])),
+      s.vpnProvider === 'nord' ? card(
         h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
             h('small', {}, 'Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this Mac; the password is encrypted by the macOS Keychain.')),
@@ -263,7 +266,9 @@ Views.settings = async function settingsView(root) {
             h('button.btn.btn-primary.btn-sm', { onclick: saveNord }, 'Save & test'),
             s.nord?.hasPassword ? h('button.btn.btn-glass.btn-sm', { onclick: () => U.modal({ title: 'Remove NordVPN login?', body: 'The VPN switch will stop working until you add it again.', actions: [{ label: 'Cancel' }, { label: 'Remove', primary: true, onClick: async () => { await union.vpn.clearLogin(); toast('NordVPN login removed'); V.refresh(); App.route(); } }] }) }, 'Remove') : null),
           nordLine),
-        row('Countries NordVPN doesn’t cover', 'NordVPN has no servers in a few countries (such as China). For those, connect another VPN app (e.g. Proton) and Union notices the new country.', h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')))),
+        row('Countries NordVPN doesn’t cover', 'NordVPN has no servers in a few countries (such as China). For those, connect another VPN app (e.g. Proton) and Union notices the new country.', h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open NordVPN app')))
+        : card(h('div.set-row.stacked', {}, h('div.set-label', {}, 'Free VPN: Proton VPN, step by step'), V.appSteps(),
+            h('div.nord-form', {}, h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open VPN app'))))),
 
     section('appearance', 'Appearance', null, card(
       row('Theme', null, (() => {

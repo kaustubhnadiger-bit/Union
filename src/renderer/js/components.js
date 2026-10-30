@@ -201,6 +201,7 @@ window.C = (() => {
 
   function vpnPrompt(item, r, ep) {
     const vpnState = window.V?.status() || {};
+    const nordMode = vpnState.provider === 'nord';
     // Countries NordVPN has servers in (from its live server list); unknown list → assume yes.
     const nordCodes = (vpnState.countries || []).map(c => c.code);
     const nordBest = (r.vpnCountries || []).find(c => !nordCodes.length || nordCodes.includes(c));
@@ -209,10 +210,11 @@ window.C = (() => {
     const body = h('div', {},
       h('p', {}, `${item.title} isn't on your services in ${countryName(r.region)}. It's available abroad on:`),
       h('div.flags', {}, where.map(w => h('span.flag', {}, w))),
-      !nordBest ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'NordVPN has no servers in these countries. Connect another VPN app (e.g. Proton) to one of them instead; Union notices the new country.') : null,
+      !nordMode ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'Turn on your VPN app (for example Proton VPN) and connect to one of these countries, then come back: Union notices the new country. Proton’s free plan picks the country for you, so it may take a try or two; a paid plan lets you choose.')
+        : !nordBest ? h('p', { style: { marginTop: '12px', fontSize: '12.5px' } }, 'NordVPN has no servers in these countries. Connect another VPN app (e.g. Proton) to one of them instead; Union notices the new country.') : null,
       h('p', { style: { marginTop: '14px', fontSize: '12.5px' } }, 'Heads-up: services can block VPNs, and some subscriptions only work in their home country. Union only switches on your own VPN; it never hides it.'));
     const actions = [{ label: 'Cancel' }];
-    if (nordBest && vpnState.hasCredentials) {
+    if (nordMode && nordBest && vpnState.hasCredentials) {
       actions.push({ label: 'Always do this automatically', onClick: async () => {
         await union.settings.set({ vpnMode: 'auto' }); await V.refresh(); toast('Automatic VPN on: Play will handle the region from now on');
         await playTitle(item, ep);
@@ -221,10 +223,10 @@ window.C = (() => {
         await V.setOn(true, best);
         if (V.status()?.on) await playTitle(item, ep);
       } });
-    } else if (nordBest) {
+    } else if (nordMode && nordBest) {
       actions.push({ label: 'Add NordVPN login', primary: true, onClick: () => App.openSettings('region') });
     } else {
-      actions.push({ label: 'Open NordVPN', onClick: () => union.vpn.openApp() });
+      actions.push({ label: nordMode ? 'Open NordVPN' : 'Open VPN app', onClick: () => union.vpn.openApp() });
       actions.push({ label: 'I’ve connected — check again', primary: true, onClick: async () => {
         const st = await union.vpn.status(true);
         U.set({ region: st.detected });

@@ -15,7 +15,8 @@ Built for *Reverse Engineering: Beyond the Original* (ACE, Dept. of CSE, Ramaiah
 - **Coming Soon:** new seasons, shows and movies with dates (IST) and a countdown
 - **Search** with instant results, and **filters** (type, genre, service, only my services, with/without VPN) from the ☰ in the search box
 - **Play** with no clicks on the service's site: picks your profile, opens the episode, skips intros. Follows your own service order, and skips services you're signed out of.
-- **VPN (NordVPN, about 150 countries):** Manual (flip the switch) or Automatic (Play picks the country, connects, plays, and turns it off when you leave). Only the player goes through it.
+- **VPN, your choice:** use any VPN app (setup walks you through the free Proton VPN step by step; Union notices your country by itself), or NordVPN built in (about 150 countries, player only, Manual or Automatic: Play picks the country, connects, plays, and turns it off when you leave).
+- **Home banner** changes daily: new releases on your services and what's trending today. **Coming Soon** lists only launches on your services.
 - **Live:** Formula 1 sessions live now and up next (IST), Play opens FanCode.
 - **Light / Dark / System** themes (Settings → Appearance)
 

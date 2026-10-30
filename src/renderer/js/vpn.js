@@ -10,12 +10,34 @@ window.V = (() => {
   let busy = false;
   let popSearch = ''; // text typed in the menu's country search
 
+  // "Your VPN app" mode (e.g. the free Proton VPN): Union doesn't switch anything, it notices your
+  // country. The switch lights up while you appear to be abroad.
+  const appMode = () => st?.provider === 'app';
+
+  // Step-by-step for the free Proton VPN (shared by the first-run setup and Settings).
+  function appSteps() {
+    const link = (label, url) => h('a.setup-link', { href: '#', onclick: e => { e.preventDefault(); union.openExternal(url); } }, label, ' ↗');
+    const win = window.union?.platform === 'win32';
+    return h('div', {},
+      h('ol.setup-steps', {},
+        h('li', {}, 'Create a free Proton account: ', link('account.protonvpn.com/signup', 'https://account.protonvpn.com/signup?plan=free'), '.'),
+        h('li', {}, `Download Proton VPN for your ${win ? 'PC' : 'Mac'}: `, link(win ? 'protonvpn.com/download-windows' : 'protonvpn.com/download-macos', win ? 'https://protonvpn.com/download-windows' : 'https://protonvpn.com/download-macos'), ', install it and sign in.'),
+        h('li', {}, 'Click ', h('b', {}, 'Quick Connect'), '. The free plan picks one of its 10 countries for you; a paid plan lets you choose the country.'),
+        h('li', {}, 'That’s it: Union notices your new country by itself and the VPN switch lights up. Disconnect in Proton to come back home.')),
+      h('p.setup-hint', { style: { marginTop: '10px' } }, 'Proton covers your whole computer, not just Union. Streaming services can block free VPNs; Proton only guarantees streaming on its paid plans.'));
+  }
+
   function render() {
-    const on = Boolean(st?.on);
+    const on = appMode() ? Boolean(st?.away) : Boolean(st?.on);
     ctl.classList.toggle('on', on);
     ctl.classList.toggle('busy', busy);
     toggleBtn.setAttribute('aria-checked', String(on));
     window.App?.renderRegion?.(); // country pill pops out / tucks back in with the switch
+    if (appMode()) {
+      toggleBtn.title = on ? `Your VPN app is on: you appear to be in ${countryName(st.detected?.country)}.` : 'No VPN detected. Turn on your VPN app (e.g. Proton VPN); Union notices by itself.';
+      if (!pop.classList.contains('hidden')) renderPop();
+      return;
+    }
     toggleBtn.title = on ? `VPN on: ${countryName(st.country)}${st.server ? ` · ${st.server.city}` : ''}. Click to turn off.` : st?.hasCredentials
       ? `VPN off. Click to connect to ${countryName(st.country)}.` : 'VPN off. Add your NordVPN login in Settings first.';
     if (!pop.classList.contains('hidden')) renderPop();
@@ -44,6 +66,7 @@ window.V = (() => {
 
   // ---- gear popover ----
   function renderPop() {
+    if (appMode()) return renderAppPop();
     const seg = h('div.seg', {}, [['manual', 'Manual'], ['auto', 'Automatic']].map(([v, l]) => h(`button${st.mode === v ? '.on' : ''}`, {
       onclick: async () => { await union.settings.set({ vpnMode: v }); st = { ...st, mode: v }; renderPop(); toast(v === 'auto' ? 'Automatic: Play turns the VPN on when a title needs it' : 'Manual: you flip the switch', { ms: 2500 }); },
     }, l)));
@@ -81,11 +104,41 @@ window.V = (() => {
     const r = document.getElementById('vpnGear').getBoundingClientRect();
     pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 392, r.right - 380))}px`;
   }
+  function renderAppPop() {
+    const d = st.detected?.country;
+    pop.replaceChildren(
+      h('h4', {}, 'VPN · Your VPN app'),
+      h('p.pop-help', {}, 'Union uses whichever VPN app you turn on (for example the free Proton VPN) and notices your country by itself.'),
+      h('div.pop-label', {}, d ? `You appear to be in ${flag(d)} ${countryName(d)}${st.away ? ' · VPN on' : ''}` : 'Checking your country…'),
+      h('div.pop-foot', {},
+        h('button.btn.btn-glass.btn-sm', { onclick: () => recheck(true) }, 'Check again'),
+        h('button.btn.btn-glass.btn-sm', { onclick: () => union.vpn.openApp() }, 'Open VPN app')),
+      h('p.pop-help', { style: { marginTop: '10px' } }, h('a.setup-link', { href: '#', onclick: e => { e.preventDefault(); closePop(); App.openSettings('region'); } }, 'Set up a VPN, or use NordVPN built in…')));
+    const r = document.getElementById('vpnGear').getBoundingClientRect();
+    pop.style.left = `${Math.max(12, Math.min(window.innerWidth - 392, r.right - 380))}px`;
+  }
+
+  // In "Your VPN app" mode, look again when you come back to Union (e.g. after connecting Proton)
+  // and every few minutes; the country services (ipapi etc.) have daily limits, so not more often.
+  let lastCheck = 0;
+  async function recheck(force = false) {
+    if (!force && (!appMode() || Date.now() - lastCheck < 20000)) return;
+    lastCheck = Date.now();
+    try { st = await union.vpn.status(true); U.set({ region: st.detected }); } catch { /* offline */ }
+    render();
+  }
+  window.addEventListener('focus', () => recheck());
+  setInterval(() => recheck(), 180000);
+
   const gear = document.getElementById('vpnGear');
   function openPop() { popSearch = ''; renderPop(); pop.classList.remove('hidden'); gear.setAttribute('aria-expanded', 'true'); }
   function closePop() { pop.classList.add('hidden'); gear.setAttribute('aria-expanded', 'false'); }
 
-  toggleBtn.addEventListener('click', () => setOn(!st?.on));
+  toggleBtn.addEventListener('click', e => {
+    if (!appMode()) return setOn(!st?.on);
+    e.stopPropagation(); // the VPN app does the switching: show what Union sees instead
+    pop.classList.contains('hidden') ? openPop() : closePop();
+  });
   document.getElementById('vpnGear').addEventListener('click', e => { e.stopPropagation(); pop.classList.contains('hidden') ? openPop() : closePop(); });
   // Clicks inside the menu never count as "outside" (the menu redraws on click, which detaches the
   // clicked button, so a contains() check afterwards would wrongly close it).
@@ -107,5 +160,5 @@ window.V = (() => {
   union.vpn.onChange(s => { st = s; busy = false; render(); });
 
   refresh();
-  return { refresh, setOn, status: () => st, needLogin };
+  return { refresh, setOn, status: () => st, needLogin, appSteps, recheck };
 })();

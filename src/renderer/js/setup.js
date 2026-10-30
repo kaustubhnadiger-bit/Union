@@ -18,7 +18,7 @@ window.Setup = (() => {
   function run(info, { applyTheme }) {
     return new Promise(resolve => {
       const s = { ...U.state.settings };
-      const choice = { myServices: [...s.myServices], homeCountry: s.homeCountry, theme: s.theme || 'system', vpnMode: s.vpnMode || 'manual' };
+      const choice = { myServices: [...s.myServices], homeCountry: s.homeCountry, theme: s.theme || 'system', vpnMode: s.vpnMode || 'manual', vpnProvider: s.vpnProvider === 'nord' ? 'nord' : 'app' };
       let tokenOk = info.hasToken;
       const steps = ['welcome', ...(info.hasToken ? [] : ['tmdb']), 'services', 'country', 'signin', 'vpn', 'look'];
       let i = 0;
@@ -109,13 +109,25 @@ window.Setup = (() => {
           ];
         },
         vpn: () => {
+          // Two ways: a VPN app such as the free Proton VPN (default), or NordVPN built into Union.
+          const tiles = h('div.setup-tiles', {}, [['app', 'Free: a VPN app', 'Proton VPN (free) or any VPN app'], ['nord', 'NordVPN built in', 'Paid · only Union’s player uses it']].map(([v, l, sub]) =>
+            h(`button.setup-tile${choice.vpnProvider === v ? '.on' : ''}`, { onclick: () => { choice.vpnProvider = v; render(); } },
+              h('div', {}, h('b', {}, l), h('div.setup-hint', {}, sub)), h('span.setup-check', {}, choice.vpnProvider === v ? '✓' : ''))));
+          if (choice.vpnProvider !== 'nord') {
+            return [
+              ...head('VPN (optional)', 'For titles that only stream in other countries. The simplest free option is the Proton VPN app; Union notices your country by itself.'),
+              tiles,
+              V.appSteps(),
+              foot({ label: 'Continue', onClick: async () => { await save({ vpnProvider: 'app' }); await window.V?.refresh(); next(); } }, { skip: 'Skip', onSkip: async () => { await save({ vpnProvider: 'app' }); next(); } }),
+            ];
+          }
           const user = h('input.input.setup-input', { placeholder: 'NordVPN service username', spellcheck: 'false', autocomplete: 'off' });
           const pass = h('input.input.setup-input', { type: 'password', placeholder: 'NordVPN service password', autocomplete: 'new-password' });
           const line = h('div.setup-status');
           const seg = h('div.seg', {}, [['manual', 'Manual'], ['auto', 'Automatic']].map(([v, l]) =>
             h(`button${choice.vpnMode === v ? '.on' : ''}`, { onclick: () => { choice.vpnMode = v; render(); } }, l)));
           const saveVpn = async () => {
-            await save({ vpnMode: choice.vpnMode });
+            await save({ vpnMode: choice.vpnMode, vpnProvider: 'nord' });
             if (!user.value.trim()) return next();
             line.textContent = 'Checking with NordVPN…';
             try {
@@ -126,10 +138,11 @@ window.Setup = (() => {
           };
           return [
             ...head('VPN (optional)', 'For titles that only stream abroad. Use your NordVPN service credentials (Nord Account → NordVPN → Set up NordVPN manually), not your Nord email. Only Union’s player uses the VPN.'),
+            tiles,
             seg,
             h('p.setup-hint', {}, choice.vpnMode === 'auto' ? 'Automatic: Play picks the country, connects, and turns it off when you leave.' : 'Manual: you flip the VPN switch yourself.'),
             user, pass, line,
-            foot({ label: 'Save & continue', onClick: saveVpn }, { skip: 'Skip', onSkip: async () => { await save({ vpnMode: choice.vpnMode }); next(); } }),
+            foot({ label: 'Save & continue', onClick: saveVpn }, { skip: 'Skip', onSkip: async () => { await save({ vpnMode: choice.vpnMode, vpnProvider: 'nord' }); next(); } }),
           ];
         },
         look: () => [

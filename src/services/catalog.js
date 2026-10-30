@@ -4,7 +4,7 @@ const region = require('./region');
 const settings = require('./settings');
 const { byKey, PROVIDERS } = require('./providers');
 
-// Curated featured picks for the Home banner (checked against TMDB). Severance + House M.D. lead.
+// Fallback picks for the Home banner, used only if today's trending/new titles come up short.
 const FEATURED = [
   { type: 'tv', id: 95396 },   // Severance (Apple TV)
   { type: 'tv', id: 1408 },    // House M.D. (Netflix, JioHotstar)
@@ -176,7 +176,7 @@ function interleave(a, b) { const out = []; for (let i = 0; i < Math.max(a.lengt
 async function row(id) {
   let cards;
   switch (id) {
-    case 'featured': cards = await cardsFor(FEATURED); break;
+    case 'featured': return featuredNow();
     case 'trending': cards = (await tmdb.trending(2)).slice(0, 40); break; // extra, since cinema-only titles get filtered out
     case 'mine': cards = await popularOn(mine().filter(k => byKey[k]?.tmdbIds.length)); break;
     case 'vpn': {
@@ -193,6 +193,39 @@ async function row(id) {
       else throw new Error(`Unknown row ${id}`);
   }
   return (await region.annotate(cards)).filter(playable).slice(0, 20);
+}
+
+// Home banner: new releases on your services (a show that premiered or started a new season in the
+// last 30 days, like a new Edgerunners season; new-to-streaming movies in the last 2 months), mixed
+// with what's trending today. Only titles you can play right now without a VPN, so Play just works.
+// Weekly episodes of long-running shows also have recent air dates; keep a show only if it
+// premiered, or its current season started, since `since`.
+async function newSeasonsOnly(shows, since) {
+  const keep = await Promise.all(shows.map(s => tmdb.get(`/tv/${s.id}`, {}, { low: true }).then(d => {
+    const n = d.last_episode_to_air?.season_number;
+    const premiere = (d.seasons || []).find(x => x.season_number === n)?.air_date || d.first_air_date;
+    return Boolean(premiere && premiere >= since);
+  }).catch(() => false)));
+  return shows.filter((_, i) => keep[i]);
+}
+
+async function featuredNow() {
+  const day = 86400000, iso = t => new Date(t).toISOString().slice(0, 10), now = Date.now();
+  const onMine = { watch_region: region.currentRegion(), with_watch_providers: providerIds(mine()), with_watch_monetization_types: 'flatrate|free|ads' };
+  const [trendingToday, newShows, newMovies] = await Promise.all([
+    tmdb.get('/trending/all/day').then(d => d.results.filter(r => r.media_type === 'movie' || r.media_type === 'tv').map(r => tmdb.card(r))).catch(() => []),
+    tmdb.discover('tv', { ...onMine, 'air_date.gte': iso(now - 30 * day), 'air_date.lte': iso(now) }).then(r => newSeasonsOnly(r.results.slice(0, 15), iso(now - 30 * day))).catch(() => []),
+    tmdb.discover('movie', { ...onMine, 'primary_release_date.gte': iso(now - 60 * day), 'primary_release_date.lte': iso(now) }).then(r => r.results).catch(() => []),
+  ]);
+  const fresh = interleave(newShows, newMovies);
+  const seen = new Set();
+  const candidates = interleave(fresh, trendingToday)
+    .filter(c => c.backdrop && !seen.has(`${c.type}:${c.id}`) && seen.add(`${c.type}:${c.id}`))
+    .slice(0, 30);
+  let picks = (await region.annotate(candidates)).filter(c => c.avail?.status === 'available');
+  picks = candidates.map(c => picks.find(p => p.type === c.type && p.id === c.id)).filter(Boolean).slice(0, 6); // keep the trending/new order
+  if (picks.length < 3) picks = [...picks, ...(await region.annotate(await cardsFor(FEATURED))).filter(c => c.avail?.status === 'available' && !picks.some(p => p.id === c.id))].slice(0, 6);
+  return picks;
 }
 
 async function filterOptions() {

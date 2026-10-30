@@ -137,6 +137,7 @@ async function status(force = false) {
     auto: Boolean(active?.auto),
     country: active?.country || s.vpnCountry || 'US',
     server: active ? { host: active.host, city: active.city, load: active.load } : null,
+    provider: s.vpnProvider === 'nord' ? 'nord' : 'app',
     mode: s.vpnMode === 'auto' ? 'auto' : 'manual',
     hasCredentials: Boolean(credentials()),
     username: s.nord?.username || '',
@@ -172,8 +173,19 @@ async function applyFromSettings() {
   if (!active) { await ses().setProxy({ mode: 'direct' }); settings.update({ vpnOn: false }); }
 }
 
-// Opens the NordVPN Mac app.
+// "Your VPN app" mode: Proton VPN is the free option we guide people to (its own app; Proton offers
+// no proxy logins Union could use). NordVPN mode opens the NordVPN app.
+const PROTON_APPS = ['/Applications/Proton VPN.app', '/Applications/ProtonVPN.app'];
+const PROTON_DOWNLOAD = 'https://protonvpn.com/download-macos';
+
+// Opens the VPN app for the chosen provider, or its download page if it isn't installed.
 function openVpnApp() {
+  if (settings.get().vpnProvider !== 'nord') {
+    const proton = PROTON_APPS.find(p => fs.existsSync(p));
+    if (proton) { shell.openPath(proton); return true; }
+    shell.openExternal(PROTON_DOWNLOAD);
+    return false;
+  }
   const found = ['/Applications/NordVPN.app', '/Applications/NordVPN IKE.app'].find(p => fs.existsSync(p));
   if (found) { shell.openPath(found); return true; }
   execFile('open', ['-a', 'NordVPN'], () => {});
