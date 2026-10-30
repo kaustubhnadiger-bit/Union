@@ -70,7 +70,8 @@ const send = (channel, payload) => mainWindow && !mainWindow.isDestroyed() && ma
 player.setEventHandler(evt => {
   // Remember sign-in state so the next Play can skip services you're signed out of.
   if (evt.type === 'login') auth.record(evt.service, false);
-  if (evt.type === 'logged-in' || evt.type === 'playing') auth.record(evt.service, true);
+  // 'signed-in' = the site itself says so (no toast; e.g. JioHotstar, which has no tell-tale cookie).
+  if (evt.type === 'logged-in' || evt.type === 'signed-in' || evt.type === 'playing') auth.record(evt.service, true);
   // Remember profile names seen on a service's "Who's watching?" screen, for the Settings dropdown.
   if (evt.type === 'profiles' && evt.service && Array.isArray(evt.names)) {
     const known = settings.get().knownProfiles || {};
