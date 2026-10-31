@@ -246,7 +246,7 @@ Views.settings = async function settingsView(root) {
 
     section('playback', 'Playback', null, card(
       row('Playback engine', 'castLabs Electron with Google’s Widevine. Netflix & Prime need the signed build.', engineLine),
-      row(`Open Apple TV titles in ${U.appleTvTarget}`, U.isWin ? 'Apple refuses to license the in-app player (error -1002), so Apple TV plays on tv.apple.com in your browser.' : 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
+      row(`Open Apple TV titles in ${U.appleTvTarget}`, U.appleTvTarget === 'your browser' ? 'Apple refuses to license the in-app player (error -1002), so Apple TV plays on tv.apple.com in your browser. Install Apple TV from the Microsoft Store to play in its app.' : 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
       row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
 
     section('region', 'Region & VPN', s.vpnProvider === 'nord' ? `Union uses NordVPN for the player only; the rest of your ${U.device} is untouched. The VPN switch is in the top bar.` : 'Use any VPN app (for example the free Proton VPN). Union notices your country by itself; the VPN switch in the top bar lights up while you appear to be abroad.', card(

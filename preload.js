@@ -14,6 +14,7 @@ const on = (channel, fn) => {
 
 contextBridge.exposeInMainWorld('union', {
   platform: process.platform, // 'darwin' | 'win32' (see src/platform.js)
+  appleTvTarget: ipcRenderer.sendSync('platform:appleTvTarget'), // 'Apple’s TV app' | 'your browser'
   settings: { get: () => call('settings:get'), set: patch => call('settings:set', patch), testTmdb: () => call('tmdb:test') },
   engine: { status: () => call('engine:status'), onChange: fn => on('engine:changed', fn) },
   providers: () => call('providers:list'),

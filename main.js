@@ -99,6 +99,9 @@ player.setEventHandler(evt => {
 vpn.setChangeHandler(st => { send('vpn:changed', st); send('region:changed', st.detected); });
 
 // ---------- IPC: everything the UI can ask for ----------
+// Read once by preload (sync): where Apple TV titles open, for the UI's wording.
+ipcMain.on('platform:appleTvTarget', e => { e.returnValue = platform.appleTvTarget(); });
+
 const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...args) => {
   try { return { ok: true, data: await fn(...args) }; } catch (err) { console.error(`[ipc ${channel}]`, err); return { ok: false, error: err.message }; }
 });

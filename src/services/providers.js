@@ -54,8 +54,8 @@ const PROVIDERS = [
     loginUrl: 'https://tv.apple.com/in',
     homeUrl: 'https://tv.apple.com/in',
     searchUrl: q => `https://tv.apple.com/in/search?term=${encodeURIComponent(q)}`,
-    // Apple's TV app on macOS registers the "videos://" scheme (checked in TV.app's Info.plist);
-    // on Windows the same title opens on tv.apple.com in the browser. See src/platform.js.
+    // Apple's TV app registers the "videos://" scheme (Mac: TV.app's Info.plist; Windows: the
+    // Microsoft Store app's manifest). Windows without the app: tv.apple.com in the browser. See src/platform.js.
     nativeUrl: u => require('../platform').appleTvLink(u),
   },
   {

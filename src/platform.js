@@ -39,15 +39,16 @@ const otherVpnApps = isWin
   : ['/Applications/Proton VPN.app', '/Applications/ProtonVPN.app'];
 const protonDownload = isWin ? 'https://protonvpn.com/download-windows' : 'https://protonvpn.com/download-macos';
 
-// Apple TV hand-off (Apple refuses third-party players, error -1002). Mac: Apple's TV app via its
-// videos:// link. Windows: the same title on tv.apple.com in the default browser. TODO on a Windows
-// PC: check whether Apple's TV app for Windows (Microsoft Store) accepts direct links.
-const appleTvTarget = isWin ? 'your browser' : 'Apple’s TV app';
+// Apple TV hand-off (Apple refuses third-party players, error -1002): Apple's TV app via its
+// videos:// link. Apple TV for Windows (Microsoft Store) registers the same scheme (its
+// AppxManifest.xml, checked 31 Oct); without it, Windows opens tv.apple.com in the browser.
+const hasTvApp = () => !isWin || Boolean(require('electron').app.getApplicationNameForProtocol('videos://'));
+const appleTvTarget = () => (hasTvApp() ? 'Apple’s TV app' : 'your browser');
 function appleTvLink(webUrl) {
   const url = new URL(webUrl);
   for (const p of [...url.searchParams.keys()]) if (!['showId', 'playableId'].includes(p)) url.searchParams.delete(p);
-  if (isWin) return url.toString();
-  url.searchParams.set('action', 'play'); // makes the Mac TV app start playback straight away
+  if (!hasTvApp()) return url.toString();
+  url.searchParams.set('action', 'play'); // makes the TV app start playback straight away
   return `videos://${url.host}${url.pathname}${url.search}`;
 }
 

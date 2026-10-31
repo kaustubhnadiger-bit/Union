@@ -76,7 +76,7 @@ window.U = (() => {
   const isWin = window.union?.platform === 'win32';
   const device = isWin ? 'PC' : 'Mac';
   const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
-  const appleTvTarget = isWin ? 'your browser' : 'Apple’s TV app';
+  const appleTvTarget = window.union?.appleTvTarget || (isWin ? 'your browser' : 'Apple’s TV app');
 
   return { isWin, device, secretStore, appleTvTarget, img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
 })();
