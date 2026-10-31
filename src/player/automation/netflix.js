@@ -21,7 +21,8 @@ module.exports = function netflix(c) {
   }
 
   // 3. "Who's watching?" → pick the profile from Settings (fallback: first profile).
-  const profiles = qa('[data-uia="profile-link"], .profile-link, .list-profiles a');
+  // Newer layout (seen 31 Oct): <button data-uia="profile-selector+tile-<id>">Name</button>.
+  const profiles = qa('[data-uia^="profile-selector+tile"], [data-uia="profile-link"], .profile-link, .list-profiles a');
   if (profiles.length && /who.?s watching/i.test(bodyText())) {
     c.pickProfile(profiles);
     return {};
@@ -88,14 +89,19 @@ module.exports = function netflix(c) {
     if (navTries('fallbackWatch', 1)) location.href = `/watch/${titleId}`;
     return {};
   }
-  const currentSeason = text(q('[data-uia="dropdown-toggle"], .episodeSelector-dropdown', selector));
+  // Read the toggle button only: .episodeSelector-dropdown also wraps the open menu, whose text
+  // ("Season 1 … Season 2 …") made every season look already selected.
+  const currentSeason = text(q('[data-uia="dropdown-toggle"]', selector) || q('.episodeSelector-dropdown', selector));
   const seasonRe = new RegExp(`(Season|Series|Part|Volume)\\s*${params.season}\\b`, 'i');
   if (!seasonRe.test(currentSeason) && (c.state.attempts.seasonOpen || 0) < 4) {
+    // The season menu ignores script clicks (seen 31 Oct), so use real clicks. A real click lands
+    // a tick or two later, so wait 2 s after each press: pressing again sooner would close the menu.
+    if (Date.now() - (c.state.seasonPressAt || 0) < 2000) return {};
     const toggle = q('[data-uia="dropdown-toggle"]', selector) || byText(/season/i, selector);
-    if (toggle) { click(toggle); c.tries('seasonOpen', 4); }
-    const item = qa('[data-uia="dropdown-menu-item"], .dropdown-menu li, [role="option"]').find(el => seasonRe.test(text(el)));
-    if (item) click(item);
-    return {};
+    const item = qa('[data-uia="dropdown-menu-item"], .dropdown-menu li, [role="option"], [role="menuitem"]').find(el => seasonRe.test(text(el)) && visible(el));
+    if (item && tries('seasonPick', 3)) { c.press(item); c.state.seasonPressAt = Date.now(); return {}; }
+    if (toggle && toggle.getAttribute('aria-expanded') !== 'true' && tries('seasonOpen', 4)) { c.press(toggle); c.state.seasonPressAt = Date.now(); return {}; }
+    if (tries('seasonWait', 10)) return {}; // menu open but no match yet; then give up and pick from this season
   }
   const cards = qa('[data-uia="titleCard--container"], .titleCardList--container', selector);
   const target = cards.find(card => text(q('.titleCard-title_index', card) || { innerText: '' }) === String(params.episode)) || cards[params.episode - 1];
