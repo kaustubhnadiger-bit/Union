@@ -58,8 +58,13 @@ window.Setup = (() => {
               await save({ tmdbToken: input.value.trim() });
               await union.settings.testTmdb();
               tokenOk = true; input.value = ''; render();
-            } catch (e) { line.textContent = `✕ ${e.message}`; }
+            } catch (e) {
+              line.textContent = /\b401\b/.test(e.message) ? '✕ TMDB didn’t accept that token. Copy the whole “API Read Access Token” again and paste it here.'
+                : /fetch|network|ENOTFOUND|ECONN|timed? ?out/i.test(e.message) ? '✕ Couldn’t reach TMDB. Check your internet connection and try again.'
+                : `✕ ${e.message}`;
+            }
           };
+          input.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
           const link = (label, url) => h('a.setup-link', { href: '#', onclick: e => { e.preventDefault(); union.openExternal(url); } }, label, ' ↗');
           return [
             ...head('Connect TMDB', 'Union gets posters, episodes and where-to-watch from TMDB, the free movie database. You need a free key once; it takes about two minutes.'),
