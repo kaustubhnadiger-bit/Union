@@ -148,6 +148,7 @@ window.App = (() => {
     const [settings, providers, filterOptions] = await Promise.all([union.settings.get(), union.providers(), union.catalog.filters().catch(() => ({ genres: [] }))]);
     U.set({ settings, providers, filterOptions, filters: { ...F.DEFAULT } });
     applyTheme(settings.theme);
+    TV.apply(settings.tvMode);
     // Fresh install: splash screen, then the setup (services, country, sign-ins, VPN, look).
     const setup = await union.app.setup().catch(() => ({ needed: false }));
     if (setup.needed) {

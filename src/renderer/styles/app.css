@@ -543,3 +543,14 @@ body.first-run .nav, body.first-run main { visibility: hidden; }
 .setup-link { color: var(--vpn); font-weight: 600; text-decoration: none; }
 .setup-link:hover { text-decoration: underline; }
 :root[data-theme="light"] .setup-link { color: #0a6fb5; }
+
+/* ---------- TV mode (Settings → Appearance): full screen, bigger (zoom set by the main process),
+   arrow keys move a visible focus ring. See js/tv.js. ---------- */
+body.tv .nav { padding-left: 22px; } /* full screen: no traffic lights to make room for */
+body.tv .tv-focus { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 10px; }
+body.tv .card.tv-focus { outline: none; transform: scale(1.06); z-index: 2; }
+body.tv .card.tv-focus .card-img { box-shadow: 0 0 0 3px var(--text), var(--shadow); }
+body.tv .card.tv-focus .card-actions, body.tv .card.tv-focus .list-add { opacity: 1; }
+body.tv .ep.tv-focus, body.tv .ep-still.tv-focus { outline-offset: 2px; }
+body.tv label.switch.tv-focus { border-radius: 16px; }
+body.tv .row-arrow { display: none; } /* the arrows on the keyboard scroll the rows */

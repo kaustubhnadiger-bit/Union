@@ -275,7 +275,13 @@ Views.settings = async function settingsView(root) {
         const el = seg([['light', '☀︎ Light'], ['dark', '☾ Dark'], ['system', 'System']], s.theme, async v => { await save({ theme: v }); App.applyTheme(v); });
         [...el.children].forEach((b, i) => { b.dataset.themeChoice = ['light', 'dark', 'system'][i]; }); // lets the ◐ button keep this in step
         return el;
-      })()))),
+      })()),
+      row('TV mode', 'For a computer plugged into a TV: full screen, everything bigger, and you move around with the arrow keys. Enter opens, Esc goes back.',
+        toggle(Boolean(s.tvMode), async v => {
+          await save({ tvMode: v });
+          TV.apply(v);
+          toast(v ? 'TV mode on: arrow keys to move, Enter to open, Esc to go back' : 'TV mode off', { ms: 3500 });
+        })))),
 
     section('data', 'Data & privacy', `Everything is stored on this ${U.device} only. Union never stores your streaming passwords.`, card(
       row('TMDB access token', 'Used for posters, episodes and where-to-watch.', tokenInput,
