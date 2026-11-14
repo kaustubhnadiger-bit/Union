@@ -11,6 +11,7 @@ const RECIPES = {
   prime: require('./automation/prime'),
   hotstar: require('./automation/hotstar'),
   appletv: require('./automation/appletv'),
+  sonyliv: require('./automation/sonyliv'),
   fancode: require('./automation/fancode'),
 };
 

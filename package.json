@@ -1,7 +1,7 @@
 {
   "name": "union",
   "productName": "Union",
-  "version": "1.0.5",
+  "version": "1.0.6-beta.1",
   "description": "One Apple-TV-style app for all your streaming services: search, where-to-watch by country, VPN awareness, zero-click Play, and Live sports.",
   "main": "main.js",
   "private": true,

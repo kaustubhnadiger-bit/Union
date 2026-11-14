@@ -161,6 +161,7 @@ const ROWS = [
   { id: 'prime', title: 'Popular on Prime Video' },
   { id: 'hotstar', title: 'Popular on JioHotstar' },
   { id: 'appletv', title: 'Popular on Apple TV' },
+  { id: 'sonyliv', title: 'Popular on SonyLIV' },
   { id: 'docs', title: 'Documentaries' },
   { id: 'kids', title: 'Kids & Cartoons' },
 ];
@@ -217,11 +218,16 @@ async function featuredNow() {
     tmdb.discover('tv', { ...onMine, 'air_date.gte': iso(now - 30 * day), 'air_date.lte': iso(now) }).then(r => newSeasonsOnly(r.results.slice(0, 15), iso(now - 30 * day))).catch(() => []),
     tmdb.discover('movie', { ...onMine, 'primary_release_date.gte': iso(now - 60 * day), 'primary_release_date.lte': iso(now) }).then(r => r.results).catch(() => []),
   ]);
-  const fresh = interleave(newShows, newMovies);
+  // New seasons and releases change slowly and are mostly on your services, so they used to fill
+  // every slot and the banner looked the same for weeks. Now: today's trending leads, and the new
+  // titles take turns (the list starts at a different place each day).
+  const today = Math.floor(now / day);
+  const rotate = (list, by) => (list.length ? [...list.slice(by % list.length), ...list.slice(0, by % list.length)] : list);
+  const fresh = interleave(rotate(newShows, today * 2), rotate(newMovies, today * 3));
   const seen = new Set();
-  const candidates = interleave(fresh, trendingToday)
+  const candidates = interleave(trendingToday, fresh)
     .filter(c => c.backdrop && !seen.has(`${c.type}:${c.id}`) && seen.add(`${c.type}:${c.id}`))
-    .slice(0, 30);
+    .slice(0, 40);
   let picks = (await region.annotate(candidates)).filter(c => c.avail?.status === 'available');
   picks = candidates.map(c => picks.find(p => p.type === c.type && p.id === c.id)).filter(Boolean).slice(0, 6); // keep the trending/new order
   if (picks.length < 3) picks = [...picks, ...(await region.annotate(await cardsFor(FEATURED))).filter(c => c.avail?.status === 'available' && !picks.some(p => p.id === c.id))].slice(0, 6);

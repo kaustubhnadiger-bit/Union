@@ -223,6 +223,7 @@ Views.settings = async function settingsView(root) {
     ['AlfreMK/watchwhere', 'MIT', 'Change country, see which platform has a show.', 'We detect your real country automatically, even through a VPN.'],
     ['Electronic-Mango/simple-justwatch-python-api', 'MIT', 'Reverse-engineered JustWatch’s private GraphQL API.', 'We ported its queries to JavaScript for exact title/episode links.'],
     ['jolpica/jolpica-f1', 'Apache-2.0', 'Free Formula 1 schedule API (Ergast successor).', 'Powers Live Now and Up Next countdowns.'],
+    ['br-g/openf1', 'CC BY-NC-SA 4.0', 'Free Formula 1 data API, including where each car was on track.', 'One lap of it draws each circuit in the Live banner.'],
   ];
   const creditsRow = h('div.set-row.stacked', {},
     h('div.set-label', {}, 'Built on these open-source projects', h('small', {}, 'What each one did → what Union adds on top. Full licenses in CREDITS.md.')),
