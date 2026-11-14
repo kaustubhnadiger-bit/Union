@@ -181,7 +181,7 @@ handle('live:list', async () => {
 // Live banner (Live tab): the UI keeps asking for a sport while the banner is on screen.
 liveTiming.setUpdateHandler(view => send('live:timing', view));
 handle('live:watch', sport => liveTiming.watch(sport));
-handle('live:unwatch', () => { liveTiming.unwatch(); return true; });
+handle('live:unwatch', sport => { liveTiming.unwatch(sport); return true; });
 
 // Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
 // have it, in your Play order), connect, then play. "Cancel" while connecting turns it off again.

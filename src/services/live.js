@@ -186,12 +186,15 @@ async function list() {
   if (process.env.UNION_LIVE_FIXTURE) {
     const fake = (sport, sportName, title) => ({ id: `test-${sport}`, sport, sportName, title, session: 'Race', circuit: '', location: 'Test replay', startUtc: new Date(now - 600000).toISOString(), endUtc: new Date(+now + 3600000).toISOString(), watch: [], status: 'live', elapsedMin: 10 });
     events.unshift(fake('f1', 'Formula 1', 'F1 replay'), fake('motogp', 'MotoGP', 'MotoGP replay'));
+    try { if (JSON.parse(require('fs').readFileSync(process.env.UNION_LIVE_FIXTURE, 'utf8')).ufc) events.unshift({ ...fake('ufc', 'UFC', 'UFC replay'), session: 'Main Card', watch: [{ country: 'IN', service: 'sonyliv', url: byKey.sonyliv.ufcUrl }] }); } catch { /* no UFC in this fixture */ }
   }
   return {
     now: now.toISOString(),
     live: events.filter(e => e.status === 'live'),
     upcoming: events.filter(e => e.status === 'upcoming'), // everything in the next 8 weeks
     recent: events.filter(e => e.status === 'ended').slice(-3).reverse(),
+    // Ended in the last hour: the big banner stays up for these (final results, who won).
+    justEnded: events.filter(e => e.status === 'ended' && now - new Date(e.endUtc) < 3600000),
   };
 }
 

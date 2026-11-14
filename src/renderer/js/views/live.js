@@ -47,6 +47,8 @@ Views.liveCard = function liveCard(ev) {
     h('div.card-meta', {}, h('span', {}, ev.location), h('span.flags', { style: { margin: 0 } }, Views.watchChips(ev))));
 };
 
+Views.playLive = ev => playLive(ev); // the big banner opens streams too
+
 async function playLive(ev) {
   try {
     const r = await union.play.live(ev);
@@ -94,7 +96,7 @@ Views.live = async function live(root) {
     if (!document.body.contains(body)) return clearInterval(timer);
     try {
       lastData = await union.live.list();
-      banner.show(lastData.live.map(e => e.sport));
+      banner.show([...lastData.live, ...(lastData.justEnded || [])]); // stays up an hour after the end
       render(lastData);
     } catch (e) {
       body.replaceChildren(h('div.state', {}, h('h3', {}, 'Couldn’t load live data'), e.message));
