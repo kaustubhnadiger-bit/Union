@@ -82,7 +82,8 @@ window.C = (() => {
     const progressText = entry.episodeDone ? 'Finished: next episode on Play' : minsLeft != null ? (minsLeft ? `${minsLeft} min left` : 'Almost done') : null;
     const resume = () => playTitle(item, { season: entry.season || undefined, episode: entry.episode || undefined, episodeName: entry.episodeName || undefined, service: entry.service });
     const src = img(entry.backdrop || entry.poster, 'w780');
-    return h('div.card.continue', { onclick: resume, title: `Resume ${entry.title} ${where}` },
+    // TV mode opens the details page instead (data-details; see tv.js): no small buttons on a TV.
+    return h('div.card.continue', { onclick: resume, title: `Resume ${entry.title} ${where}`, 'data-details': `#/title/${entry.type}/${entry.id}` },
       h('div.card-img', {},
         src ? h('img', { src, alt: '', loading: 'lazy' }) : null,
         h('div.card-top', {}, h('div.logos', {}, entry.service ? logo(entry.service) : null),
