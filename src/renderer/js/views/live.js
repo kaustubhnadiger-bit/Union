@@ -85,7 +85,7 @@ Views.live = async function live(root) {
   renderFilter();
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading the F1, MotoGP and UFC calendars…'));
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, `Formula 1, MotoGP and UFC · next 8 weeks · times in ${tzName('long') || 'your time zone'} · schedules from Jolpica-F1, MotoGP and ESPN`))),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1, MotoGP and UFC · schedules from Jolpica-F1, MotoGP and ESPN'))),
     banner.el,
     filterBar,
     body));

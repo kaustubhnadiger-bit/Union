@@ -388,7 +388,9 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .live-filter .sport-logo { height: 17px; margin: 0; vertical-align: 0; }
 .live-filter button.f1 .sport-logo { height: 15px; }
 .live-filter button.ufc .sport-logo { height: 19px; }
-body.tv .live-filter button.tv-focus { outline-offset: 4px; opacity: 1; }
+/* TV mode: no white box here; the button you're on just brightens and grows (the picked one glows). */
+body.tv .live-filter button.tv-focus { outline: none; opacity: 1; }
+body.tv .live-filter button.tv-focus:not(.on) { transform: scale(1.12); }
 /* Official logos used as masks so they take the text colour (F1 stays red). */
 .sport-logo { display: inline-block; flex: none; height: 13px; margin-right: 9px; vertical-align: -1px; background: currentColor;
   -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
