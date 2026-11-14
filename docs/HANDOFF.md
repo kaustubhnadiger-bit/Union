@@ -126,7 +126,7 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 2. Work through the **test matrix in windows-port-plan.md §5**; fix issues as small commits on `windows`.
 3. Research items: Apple's Windows TV app link scheme (read its `AppxManifest.xml` protocols; if usable, use it in `platform.appleTvLink`); confirm the NordVPN install path; display scaling.
 4. Optional GitHub secrets for signed CI builds (owner adds them; GitHub → repo → Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME`, `EVS_PASSWD`, and `TMDB_READ_ACCESS_TOKEN`.
-5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.4), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
+5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.5), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
 
 ## 8. Gotchas we already hit (don't rediscover them)
 
