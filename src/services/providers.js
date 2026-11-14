@@ -65,6 +65,20 @@ const PROVIDERS = [
     },
   },
   {
+    key: 'sonyliv',
+    brand: /sony ?liv/i,
+    name: 'SonyLIV',
+    color: '#f0b400',
+    tmdbIds: [237], // Sony Liv (IN). 2792 = "Sonyliv Amazon Channel" is an add-on, not listed
+    logo: '/coM4QWbmIOa0xJ5cGR9BRmoV25B.png',
+    domains: ['sonyliv.com', 'sportz.io'],
+    loginUrl: 'https://www.sonyliv.com/signin',
+    homeUrl: 'https://www.sonyliv.com/',
+    searchUrl: q => `https://www.sonyliv.com/search?searchTerm=${encodeURIComponent(q)}`,
+    // UFC in India until 2028 (Sony Pictures Networks). ⚠️ VERIFY: the site answers any path.
+    ufcUrl: 'https://www.sonyliv.com/sports/ufc',
+  },
+  {
     key: 'fancode',
     brand: /fancode/i, // its add-on channels and stores count as this service
     name: 'FanCode',

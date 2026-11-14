@@ -8,6 +8,7 @@
 //     historical car-location data (CC BY-NC-SA 4.0) from the last race at that circuit, cached.
 // MotoGP: MotoGP's own free timing feed (api.motogp.pulselive.com livetiming-lite) every 4 s, the
 //     track outline image from its calendar, and the weather from Open-Meteo (free, no key).
+// UFC: ESPN's public scoreboard (every bout, live round and clock, winners) every 10 s.
 const fs = require('fs');
 const path = require('path');
 const { app, net } = require('electron');
@@ -301,6 +302,54 @@ function motoLive() {
   return { stop() { stopped = true; clearTimeout(timer); } };
 }
 
+// ---------- UFC (ESPN's public scoreboard; the banner for it comes later) ----------
+// Every bout of tonight's card: who, weight class, part of the card, live round and clock, winner.
+function ufcView(ev) {
+  const comps = ev.competitions || [];
+  const starts = [...new Set(comps.map(c => c.date))].sort();
+  const parts = ['Early Prelims', 'Prelims', 'Main Card'].slice(-starts.length);
+  const fighter = x => ({ name: x.athlete?.displayName || '', short: x.athlete?.shortName || '', country: x.athlete?.flag?.alt || '', record: x.records?.[0]?.summary || '', winner: Boolean(x.winner) });
+  const bouts = comps.map(c => {
+    const st = c.status || {}, state = st.type?.state; // pre / in / post
+    const [red, blue] = [...(c.competitors || [])].sort((a, b) => a.order - b.order).map(fighter);
+    return {
+      id: c.id, part: parts[starts.indexOf(c.date)] || '', weightClass: c.type?.abbreviation || '', rounds: c.format?.regulation?.periods || 3,
+      red, blue, status: state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming',
+      round: st.period || null, clock: st.displayClock || null, result: st.type?.shortDetail || '',
+    };
+  });
+  const live = bouts.find(b => b.status === 'live');
+  const next = bouts.find(b => b.status === 'upcoming');
+  const venue = comps[0]?.venue;
+  return {
+    sport: 'ufc', title: ev.name, session: (live || next)?.part || 'Main Card',
+    circuit: [venue?.fullName, venue?.address?.city].filter(Boolean).join(', '),
+    status: ev.status?.type?.state === 'post' ? 'finished' : live ? 'running' : 'waiting',
+    current: live || next || null, bouts,
+  };
+}
+
+function ufcLive() {
+  let stopped = false, timer = null;
+  async function tick() {
+    if (stopped) return;
+    try {
+      const day = d => d.toISOString().slice(0, 10).replace(/-/g, '');
+      const now = Date.now();
+      const data = await getJson(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${day(new Date(now - 86400000))}-${day(new Date(now + 86400000))}`);
+      // The event that's on (or the nearest one): a card runs ~6 hours from its first bout.
+      const ev = (data.events || []).sort((a, b) => Math.abs(new Date(a.date) - now) - Math.abs(new Date(b.date) - now))[0];
+      onUpdate(ev ? { ...ufcView(ev), updatedAt: Date.now() } : { sport: 'ufc', error: 'No UFC event right now.' });
+    } catch (err) {
+      console.warn('[live] UFC:', err.message);
+      onUpdate({ sport: 'ufc', error: 'Couldn’t reach the UFC results. Retrying…' });
+    }
+    if (!stopped) timer = setTimeout(tick, 10000);
+  }
+  tick();
+  return { stop() { stopped = true; clearTimeout(timer); } };
+}
+
 // ---------- control ----------
 function stop() {
   active?.stop();
@@ -314,8 +363,9 @@ function watch(sport) {
   lastPing = Date.now();
   if (active?.sport === sport) return true;
   stop();
-  if (sport !== 'f1' && sport !== 'motogp') return false;
-  active = { sport, ...(sport === 'f1' ? f1Live() : motoLive()) };
+  const sources = { f1: f1Live, motogp: motoLive, ufc: ufcLive };
+  if (!sources[sport]) return false;
+  active = { sport, ...sources[sport]() };
   watchdog = setInterval(() => { if (Date.now() - lastPing > 30000) stop(); }, 5000);
   return true;
 }

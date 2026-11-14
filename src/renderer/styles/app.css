@@ -355,6 +355,16 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .live-art .sess { font-size: 14px; opacity: .85; margin-top: 4px; }
 .live-art .stripe { position: absolute; right: -30px; bottom: -40px; width: 200px; height: 200px; border-radius: 50%; border: 22px solid rgba(255,255,255,.06); }
 .live-list { padding: 0 var(--gutter); }
+/* Sport filter (All / F1 / MotoGP / UFC) and the small sport badges next to event names. */
+.live-filter { margin: 0 var(--gutter) 6px; width: max-content; }
+.live-filter button { display: inline-flex; align-items: center; gap: 7px; }
+.sport-badge { display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 6px; margin-right: 8px; border-radius: 4px; font-size: 10.5px; font-weight: 900; letter-spacing: .3px; line-height: 1; vertical-align: 2px; color: #fff; }
+.live-filter .sport-badge { margin-right: 0; height: 20px; font-size: 11.5px; padding: 0 8px; }
+.live-filter button:not(.on) .sport-badge { opacity: .6; }
+.sport-badge.f1 { background: #e10600; font-style: italic; }
+.sport-badge.motogp { background: #ff6b00; font-style: italic; }
+.sport-badge.ufc { background: #111; border: 1px solid #d20a0a; color: #fff; letter-spacing: .8px; }
+.live-art .sport { display: inline-flex; align-items: center; }
 .day { margin-top: 28px; }
 .day h3 { font-size: 15px; color: var(--text-2); font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .8px; }
 .event-row { display: grid; grid-template-columns: 110px 1fr auto auto; gap: 16px; align-items: center; padding: 14px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--line); margin-bottom: 8px; }
