@@ -103,9 +103,14 @@ function f1View(st) {
   const drivers = st.DriverList || {};
   const rows = Object.values(lines).filter(l => l && l.Position).map(l => {
     const n = l.RacingNumber, d = drivers[n] || {}, stint = last(apps[n]?.Stints);
+    const grid = Number(apps[n]?.GridPos) || null;
     return {
-      pos: Number(l.Position), code: d.Tla || n, name: d.LastName || d.BroadcastName || n, colour: d.TeamColour ? `#${d.TeamColour}` : null,
+      pos: Number(l.Position), code: d.Tla || n, number: n, name: d.LastName || d.BroadcastName || n, team: d.TeamName || '', colour: d.TeamColour ? `#${d.TeamColour}` : null,
+      photo: d.HeadshotUrl || null,
       lastLap: l.LastLapTime?.Value || '',
+      fastest: l.LastLapTime?.OverallFastest ? 'overall' : l.LastLapTime?.PersonalFastest ? 'personal' : null,
+      gained: st.LapCount && grid ? grid - Number(l.Position) : null, // places since the start (races only)
+      stops: l.NumberOfPitStops ?? null,
       gap: l.GapToLeader || l.TimeDiffToFastest || '', interval: l.IntervalToPositionAhead?.Value || l.TimeDiffToPositionAhead || '',
       tyre: stint?.Compound || null, tyreLaps: stint?.TotalLaps ?? null,
       pit: Boolean(l.InPit), out: Boolean(l.Retired || l.Stopped),
@@ -146,7 +151,7 @@ function f1Live() {
       timer = null;
       const view = f1View(state);
       if (view.circuitKey && view.circuitKey !== trackKey) { trackKey = view.circuitKey; track = undefined; f1Track(trackKey).then(t => { track = t; emit(); }); }
-      onUpdate({ ...view, track: track ? { path: track } : null });
+      onUpdate({ ...view, track: track ? { path: track } : null, updatedAt: Date.now() });
     }, 1000);
   };
 
@@ -160,7 +165,18 @@ function f1Live() {
     state.RaceControlMessages = { Messages: [] }; // a finished race's last message is the chequered flag
     emit();
     const t = setInterval(() => { state.TrackStatus = { Status: cycle[i++ % cycle.length] }; emit(); }, 6000);
-    return { stop() { clearInterval(t); } };
+    // Every 3 s someone in the top 10 passes the car ahead and sets the fastest lap.
+    const t2 = setInterval(() => {
+      const lines = Object.values(state.TimingData.Lines);
+      const a = lines.find(l => Number(l.Position) === 2 + Math.floor(Math.random() * 9));
+      const b = a && lines.find(l => Number(l.Position) === Number(a.Position) - 1);
+      if (!b) return;
+      [a.Position, b.Position] = [b.Position, a.Position];
+      for (const l of lines) if (l.LastLapTime) l.LastLapTime.OverallFastest = false;
+      a.LastLapTime = { ...a.LastLapTime, OverallFastest: true };
+      emit();
+    }, 3000);
+    return { stop() { clearInterval(t); clearInterval(t2); } };
   }
 
   async function connect() {
@@ -216,17 +232,22 @@ function motoView(lt, circuit, weather) {
     const out = /^(OUT|NC|DNF|DNS|DSQ|RT)$/i.test(r.status_name || '') || Number(r.pos) < 1;
     const plus = v => (!out && v && v !== '0.000' && !v.startsWith('-') ? `+${v}` : '');
     return {
-      pos: Number(r.pos) > 0 ? Number(r.pos) : null, code: String(r.rider_number), name: r.rider_surname || r.rider_shortname, colour: r.color ? `#${r.color}` : null,
+      pos: Number(r.pos) > 0 ? Number(r.pos) : null, code: String(r.rider_number), number: String(r.rider_number), name: r.rider_surname || r.rider_shortname,
+      team: r.team_name || '', colour: r.color ? `#${r.color}` : null, ink: r.text_color ? `#${r.text_color}` : null, photo: null, gained: null, stops: null, fastest: null,
       lastLap: r.last_lap_time || '', gap: plus(r.gap_first), interval: plus(r.gap_prev),
       tyre: null, tyreLaps: null, pit: Boolean(r.on_pit) && !out, out,
     };
   });
+  // Purple = the quickest last lap of everyone still running (MotoGP's feed has no fastest-lap flag).
+  const secs = t => { const m = /^(?:(\d+)')?(\d+)\.(\d+)$/.exec(t || ''); return m ? Number(m[1] || 0) * 60 + Number(`${m[2]}.${m[3]}`) : Infinity; };
+  const best = Math.min(...rows.filter(r => !r.out).map(r => secs(r.lastLap)));
+  for (const r of rows) if (Number.isFinite(best) && secs(r.lastLap) === best) r.fastest = 'overall';
   const leaderLaps = Number(Object.values(lt.rider || {}).find(r => Number(r.pos) === 1)?.num_lap || 0);
   const total = Number(head.num_laps) || 0;
   const finished = head.session_status_id === 'F';
   const red = /red/i.test(head.session_status_name || '') || head.session_status_id === 'R';
   const kind = finished ? 'chequered' : red ? 'red' : null;
-  const secs = Number(head.remaining);
+  const left = Number(head.remaining);
   return {
     sport: 'motogp',
     title: head.event_tv_name || 'MotoGP',
@@ -234,7 +255,7 @@ function motoView(lt, circuit, weather) {
     circuit: head.circuit_name || '',
     status: finished ? 'finished' : 'running',
     lap: total ? { now: Math.min(total, leaderLaps + (finished ? 0 : 1)), total } : null,
-    remaining: !total && secs > 0 ? `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}` : null,
+    remaining: !total && left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : null,
     flag: kind ? { kind, text: kind === 'red' ? 'Red Flag' : 'Chequered Flag' } : null,
     weather,
     rows,
@@ -261,7 +282,7 @@ function motoLive() {
           weather = { air: c.temperature_2m, track: null, rain: c.precipitation > 0, wind: Math.round(c.wind_speed_10m / 3.6 * 10) / 10 };
         } catch { /* keep the last one */ }
       }
-      onUpdate(motoView(lt, circuit, weather));
+      onUpdate({ ...motoView(lt, circuit, weather), updatedAt: Date.now() });
     } catch (err) {
       console.warn('[live] MotoGP:', err.message);
       onUpdate({ sport: 'motogp', error: 'Couldn’t reach MotoGP live timing. Retrying…' });
