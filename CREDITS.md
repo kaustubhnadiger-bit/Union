@@ -25,6 +25,10 @@ Licenses were checked on 29 Oct 2026 using the GitHub API (`gh api repos/<owner>
 - **TMDB** for images, descriptions, seasons, episodes and watch providers. *This product uses the TMDB API but is not endorsed or certified by TMDB.* TMDB's where-to-watch data is provided by JustWatch.
 - **JustWatch** (unofficial GraphQL API) for direct links to each service's title or episode page. Requests are cached and kept low.
 - **Jolpica-F1** for the F1 calendar.
+- **F1 live timing** (`livetiming.formula1.com`, F1's own public timing feed, unofficial use, no login) for the Live banner: positions, gaps, tyres, laps, flags, weather.
+- **OpenF1** ([openf1.org](https://openf1.org), CC BY-NC-SA 4.0, free historical data) for the F1 track outlines: one lap of car-location points from the last race at each circuit, cached. Non-commercial use.
+- **MotoGP** (`api.motogp.pulselive.com`, the public feed behind motogp.com, unofficial use) for the MotoGP calendar, live timing and track outlines.
+- **Open-Meteo** ([open-meteo.com](https://open-meteo.com), CC BY 4.0) for the weather at MotoGP circuits.
 - **ipapi.co / ipinfo.io / country.is** for "which country am I in?" detection.
 
 ## Explicitly NOT used

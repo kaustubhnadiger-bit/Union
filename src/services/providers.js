@@ -76,6 +76,7 @@ const PROVIDERS = [
     homeUrl: 'https://www.fancode.com/',
     // ⚠️ VERIFY: the F1 landing page path on FanCode.
     f1Url: 'https://www.fancode.com/formula1',
+    motogpUrl: 'https://www.fancode.com/motogp', // answers (checked 14 Nov 2026)
     searchUrl: () => 'https://www.fancode.com/',
   },
 ];

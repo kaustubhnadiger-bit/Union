@@ -11,6 +11,7 @@ const region = require('./src/services/region');
 const catalog = require('./src/services/catalog');
 const providers = require('./src/services/providers');
 const live = require('./src/services/live');
+const liveTiming = require('./src/services/liveTiming');
 const vpn = require('./src/services/vpn');
 const play = require('./src/services/play');
 const player = require('./src/player/playerWindow');
@@ -174,6 +175,11 @@ handle('live:list', async () => {
   const trim = ev => ({ ...ev, watch: ev.watch.filter(w => onlyEnabled(w.service)) });
   return { ...data, live: data.live.map(trim), upcoming: data.upcoming.map(trim) };
 });
+
+// Live banner (Live tab): the UI keeps asking for a sport while the banner is on screen.
+liveTiming.setUpdateHandler(view => send('live:timing', view));
+handle('live:watch', sport => liveTiming.watch(sport));
+handle('live:unwatch', () => { liveTiming.unwatch(); return true; });
 
 // Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
 // have it, in your Play order), connect, then play. "Cancel" while connecting turns it off again.
