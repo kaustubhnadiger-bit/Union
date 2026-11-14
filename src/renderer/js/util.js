@@ -31,6 +31,10 @@ window.U = (() => {
   const IST = { timeZone: 'Asia/Kolkata' };
   const fmtTime = iso => new Date(iso).toLocaleTimeString('en-IN', { ...IST, hour: '2-digit', minute: '2-digit', hour12: true });
   const fmtDay = iso => new Date(iso).toLocaleDateString('en-IN', { ...IST, weekday: 'long', day: 'numeric', month: 'short' });
+  // The computer's own clock and time zone (Live page: in Saudi it shows Saudi time).
+  const localTime = iso => new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true });
+  const localDay = iso => new Date(iso).toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'short' });
+  const tzName = (style = 'short') => { try { return new Intl.DateTimeFormat('en-IN', { timeZoneName: style }).formatToParts(new Date()).find(p => p.type === 'timeZoneName')?.value || ''; } catch { return ''; } };
   const fmtDate = d => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
   function countdown(ms) {
     if (ms <= 0) return 'now';
@@ -72,5 +76,5 @@ window.U = (() => {
   const set = patch => { Object.assign(state, patch); subs.forEach(fn => fn(state)); };
   const subscribe = fn => { subs.add(fn); return () => subs.delete(fn); };
 
-  return { img, h, countryName, flag, fmtTime, fmtDay, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
+  return { img, h, countryName, flag, fmtTime, fmtDay, localTime, localDay, tzName, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
 })();

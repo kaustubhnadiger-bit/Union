@@ -37,6 +37,23 @@ function whereToWatch() {
   ];
 }
 
+// Banner photo for each Grand Prix: Formula 1's own race-hub header image, found by name (e.g.
+// "Las Vegas", "Qatar"). Unofficial; if a name isn't found the tile keeps its plain look.
+const F1_IMG = name => `https://media.formula1.com/image/upload/f_auto,c_limit,w_960,q_auto/content/dam/fom-website/2018-redesign-assets/Racehub%20header%20images%2016x9/${encodeURIComponent(name)}`;
+const f1Photos = new Map(); // race key → url | null
+async function f1Photo(race) {
+  const key = `${race.season}-${race.round}`;
+  if (f1Photos.has(key)) return f1Photos.get(key);
+  const loc = race.Circuit?.Location || {};
+  const names = [...new Set([race.raceName.replace(/ Grand Prix$/i, ''), loc.locality, loc.country].filter(Boolean))];
+  let url = null;
+  for (const n of names) {
+    try { if ((await net.fetch(F1_IMG(n), { method: 'HEAD' })).ok) { url = F1_IMG(n); break; } } catch { /* try the next name */ }
+  }
+  f1Photos.set(key, url);
+  return url;
+}
+
 function toEvents(races) {
   const events = [];
   for (const race of races) {
@@ -55,6 +72,7 @@ function toEvents(races) {
         circuit: race.Circuit?.circuitName,
         location: [race.Circuit?.Location?.locality, race.Circuit?.Location?.country].filter(Boolean).join(', '),
         round: Number(race.round),
+        race, // for the banner photo lookup in list(); removed before sending
         startUtc: start.toISOString(),
         endUtc: end.toISOString(),
         watch: whereToWatch(),
@@ -62,6 +80,12 @@ function toEvents(races) {
     }
   }
   return events.sort((a, b) => a.startUtc.localeCompare(b.startUtc));
+}
+
+// Banner photo: the race-weekend picture from MotoGP's own calendar.
+function motoPhoto(ev) {
+  const bg = (ev.assets || []).find(a => /\/events\/background\//.test(a.path || ''))?.path;
+  return bg ? { kind: 'photo', url: encodeURI(bg) } : null;
 }
 
 // MotoGP class sessions only (not Moto2/Moto3). The calendar gives start times; lengths are typical.
@@ -81,6 +105,7 @@ async function motogpEvents() {
         session: b.shortname === 'RAC' ? 'Race' : b.shortname === 'SPR' ? 'Sprint' : b.name.replace(/ Nr\. /, ' ').trim(),
         circuit: ev.circuit?.name,
         location: [ev.circuit?.city, ev.circuit?.country].filter(Boolean).join(', '),
+        art: motoPhoto(ev),
         startUtc: start.toISOString(),
         endUtc: new Date(start.getTime() + (MOTOGP_MINUTES[b.shortname] + BUFFER_MINUTES) * 60000).toISOString(),
         watch: [{ country: 'IN', service: 'fancode', url: byKey.fancode.motogpUrl }], // FanCode has MotoGP in India to 2027
@@ -93,6 +118,14 @@ async function motogpEvents() {
 // UFC: one entry per part of the card (Early Prelims / Prelims / Main Card), from the bouts' start
 // times. Streams on SonyLIV in India (Sony has UFC there until 2028).
 let ufcCache = { at: 0, events: [] };
+// Banner for a part of the card: its headline (last) fight, with ESPN's cut-out photos of both
+// fighters. A missing photo just leaves that side empty.
+const ESPN_PHOTO = id => `https://a.espncdn.com/combiner/i?img=/i/headshots/mma/players/full/${encodeURIComponent(id)}.png&w=500&h=363`;
+function fightArt(bout) {
+  const fighters = [...(bout?.competitors || [])].sort((a, b) => (a.order || 0) - (b.order || 0)).slice(0, 2)
+    .map(c => ({ name: c.athlete?.displayName || '', img: c.id ? ESPN_PHOTO(c.id) : null }));
+  return fighters.length === 2 ? { kind: 'fight', fighters } : null;
+}
 const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, '');
 async function ufcEvents() {
   if (ufcCache.events.length && Date.now() - ufcCache.at < 6 * 3600000) return ufcCache.events;
@@ -117,6 +150,7 @@ async function ufcEvents() {
         startUtc: new Date(start).toISOString(),
         endUtc: new Date(end).toISOString(),
         bouts: (ev.competitions || []).filter(c => c.date === start).length,
+        art: fightArt((ev.competitions || []).filter(c => c.date === start).at(-1)),
         watch: [{ country: 'IN', service: 'sonyliv', url: byKey.sonyliv.ufcUrl }],
       });
     });
@@ -134,6 +168,9 @@ async function list() {
     ufcEvents().catch(quiet('UFC schedule')),
   ]);
   const horizon = now.getTime() + WEEKS_AHEAD * 7 * 86400000;
+  const soon = e => new Date(e.startUtc).getTime() < horizon && new Date(e.endUtc) >= now;
+  await Promise.all(f1.filter(soon).map(async e => { const url = await f1Photo(e.race); e.art = url ? { kind: 'photo', url } : null; }));
+  for (const e of f1) delete e.race;
   const events = [...f1, ...moto, ...ufc].filter(e => new Date(e.startUtc).getTime() < horizon).sort((a, b) => a.startUtc.localeCompare(b.startUtc)).map(e => {
     const s = new Date(e.startUtc), en = new Date(e.endUtc);
     const status = now >= s && now <= en ? 'live' : now < s ? 'upcoming' : 'ended';

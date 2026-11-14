@@ -1,4 +1,5 @@
-// Live sports: F1, MotoGP and UFC sessions now and over the next 8 weeks (times in IST), with the
+// Live sports: F1, MotoGP and UFC sessions now and over the next 8 weeks (times in this computer's
+// own time zone), with the
 // live timing banner (liveBanner.js) on top while one is running. Filter by sport; refreshes every
 // 60s while open.
 
@@ -7,18 +8,43 @@
 const SPORT_NAMES = { f1: 'Formula 1', motogp: 'MotoGP', ufc: 'UFC' };
 Views.sportBadge = sport => U.h(`span.sport-logo.${sport}`, { role: 'img', 'aria-label': SPORT_NAMES[sport] || sport, title: SPORT_NAMES[sport] || sport });
 
+// Where to watch, as chips: a flag only when the stream is in another country (e.g. Apple TV 🇺🇸 for
+// F1), with ✓ when it's one of your services here.
+Views.watchChips = function watchChips(ev, { full = false } = {}) {
+  const { h, flag, countryName } = U;
+  const here = U.state.region?.country || 'IN';
+  return ev.watch.map(w => {
+    const abroad = w.country !== here;
+    const name = C.provider(w.service)?.name || w.service;
+    const mine = !abroad && U.state.settings?.myServices.includes(w.service);
+    return h('span.flag', { title: abroad ? `${name} in ${countryName(w.country)} (needs a VPN from here)` : name }, abroad ? `${flag(w.country)} ` : '', name, full && mine ? ' ✓' : '');
+  });
+};
+
+// Banner picture for a tile: the race photo (F1, MotoGP) or the headline fight's two fighters (UFC).
+function tileArt(art) {
+  const { h } = U;
+  if (!art) return null;
+  const hideOnError = e => { e.target.style.display = 'none'; };
+  if (art.kind === 'photo') return h('div.art-bg.photo', {}, h('img', { src: art.url, alt: '', loading: 'lazy', decoding: 'async', onerror: e => e.target.closest('.live-art')?.classList.remove('has-art') }));
+  if (art.kind === 'fight') return h('div.art-bg.fight', {}, h('div.fighters', {}, art.fighters.map((f, i) =>
+    h(`img.fighter.f${i}`, { src: f.img, alt: f.name, title: f.name, loading: 'lazy', decoding: 'async', onerror: hideOnError }))));
+  return null;
+}
+
 Views.liveCard = function liveCard(ev) {
-  const { h, fmtTime, fmtDay, countdown, flag } = U;
+  const { h, localTime, localDay, countdown, tzName } = U;
   const isLive = ev.status === 'live';
-  const watchHere = ev.watch.map(w => h('span.flag', {}, flag(w.country), C.provider(w.service)?.name || w.service));
+  const art = tileArt(ev.art);
   return h('div.card.live-card', { onclick: () => playLive(ev), title: isLive ? 'Play live' : ev.watch[0] ? `Opens ${C.provider(ev.watch[0].service)?.name}` : 'Not on your services' },
     h('div.card-img', { style: { aspectRatio: 'auto' } },
-      h(`div.live-art${isLive ? '' : '.upcoming'}`, {},
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('span.sport', {}, Views.sportBadge(ev.sport)),
+      h(`div.live-art${isLive ? '' : '.upcoming'}${art ? `.has-art.art-${ev.art.kind}` : ''}`, {},
+        art,
+        h('div.live-top', {}, h('span.sport', {}, Views.sportBadge(ev.sport)),
           isLive ? h('span.badge.live', {}, `LIVE · ${ev.elapsedMin}′`) : h('span.badge.other', {}, `in ${countdown(ev.startsInMs)}`)),
-        h('div', {}, h('div.ev', {}, ev.title.replace(/ Grand Prix/i, ' GP').replace(/^UFC Fight Night: /, 'UFC FN: ')), h('div.sess', {}, `${ev.session} · ${fmtDay(ev.startUtc).split(',')[0]} ${fmtTime(ev.startUtc)} IST`)),
-        h('div.stripe'))),
-    h('div.card-meta', {}, h('span', {}, ev.location), h('span.flags', { style: { margin: 0 } }, watchHere)));
+        h('div.live-text', {}, h('div.ev', {}, ev.title.replace(/ Grand Prix/i, ' GP').replace(/^UFC Fight Night: /, 'UFC FN: ')), h('div.sess', {}, `${ev.session} · ${localDay(ev.startUtc).split(',')[0]} ${localTime(ev.startUtc)} ${tzName()}`)),
+        art ? null : h('div.stripe'))),
+    h('div.card-meta', {}, h('span', {}, ev.location), h('span.flags', { style: { margin: 0 } }, Views.watchChips(ev))));
 };
 
 async function playLive(ev) {
@@ -38,7 +64,7 @@ async function playLive(ev) {
 }
 
 Views.live = async function live(root) {
-  const { h, fmtTime, fmtDay, countdown, flag, countryName } = U;
+  const { h, localTime, localDay, countdown, tzName } = U;
   const banner = Views.liveBanner();
   // Sport filter (remembered on this computer): All, F1, MotoGP or UFC.
   const SPORTS = [['all', 'All'], ['f1', 'F1'], ['motogp', 'MotoGP'], ['ufc', 'UFC']];
@@ -59,7 +85,7 @@ Views.live = async function live(root) {
   renderFilter();
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading the F1, MotoGP and UFC calendars…'));
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1, MotoGP and UFC · next 8 weeks · times in India Standard Time · schedules from Jolpica-F1, MotoGP and ESPN'))),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, `Formula 1, MotoGP and UFC · next 8 weeks · times in ${tzName('long') || 'your time zone'} · schedules from Jolpica-F1, MotoGP and ESPN`))),
     banner.el,
     filterBar,
     body));
@@ -83,15 +109,14 @@ Views.live = async function live(root) {
     sections.push(C.row('Up Next', () => data.upcoming.slice(0, 8), { render: Views.liveCard }));
 
     const byDay = {};
-    for (const ev of data.upcoming) (byDay[fmtDay(ev.startUtc)] ||= []).push(ev);
+    for (const ev of data.upcoming) (byDay[localDay(ev.startUtc)] ||= []).push(ev);
     const list = h('div.live-list', {}, h('h2.section-title', {}, 'Schedule'),
       Object.keys(byDay).length ? null : h('div.state', {}, `Nothing on in the next 8 weeks${pick === 'all' ? '' : ` for ${SPORTS.find(x => x[0] === pick)[1]}`}.`),
       Object.entries(byDay).map(([day, evs]) => h('div.day', {}, h('h3', {}, day), evs.map(ev =>
         h('div.event-row', {},
-          h('div.t', {}, fmtTime(ev.startUtc)),
+          h('div.t', {}, localTime(ev.startUtc)),
           h('div', {}, h('b', {}, Views.sportBadge(ev.sport), `${ev.title} · ${ev.session}`), h('br'), h('small', {}, [ev.circuit, ev.bouts ? `${ev.bouts} fights` : null].filter(Boolean).join(' · '))),
-          h('div.flags', { style: { margin: 0 } }, ev.watch.map(w => h('span.flag', { title: `${countryName(w.country)}: ${C.provider(w.service)?.name}` }, flag(w.country), C.provider(w.service)?.name || w.service,
-            w.country === (U.state.region?.country || 'IN') ? (U.state.settings?.myServices.includes(w.service) ? ' ✓' : '') : ' 🌍'))),
+          h('div.flags', { style: { margin: 0 } }, Views.watchChips(ev, { full: true })),
           h('small', {}, `in ${countdown(ev.startsInMs)}`))))));
     body.replaceChildren(...sections, list);
   }
