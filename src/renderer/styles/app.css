@@ -41,6 +41,8 @@ body.win .nav { padding: 0 150px 0 22px; }
 .search::before { content: "⌕"; position: absolute; left: 11px; top: 6px; font-size: 17px; color: var(--text-2); }
 .icon-btn { position: relative; height: 34px; min-width: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--chip); font-size: 14px; display: inline-flex; align-items: center; gap: 6px; transition: background .2s; }
 .icon-btn:hover { background: var(--chip-hover); }
+.gear-btn { width: 34px; padding: 0; justify-content: center; }
+.gear-btn svg { display: block; }
 .icon-btn.active { background: var(--chip-on); color: var(--chip-on-text); border-color: transparent; }
 .icon-btn .count { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--vpn); color: #000; font-size: 11px; font-weight: 700; line-height: 18px; }
 /* Filter button lives inside the search bar */
