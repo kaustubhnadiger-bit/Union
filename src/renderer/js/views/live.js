@@ -41,7 +41,7 @@ Views.liveCard = function liveCard(ev) {
       h(`div.live-art${isLive ? '' : '.upcoming'}${art ? `.has-art.art-${ev.art.kind}` : ''}`, {},
         art,
         h('div.live-top', {}, h('span.sport', {}, Views.sportBadge(ev.sport)),
-          isLive ? h('span.badge.live', {}, `LIVE · ${ev.elapsedMin}′`) : h('span.badge.other', {}, `in ${countdown(ev.startsInMs)}`)),
+          ev.notice ? h('span.badge.notice', {}, ev.notice) : isLive ? h('span.badge.live', {}, `LIVE · ${ev.elapsedMin}′`) : h('span.badge.other', {}, `in ${countdown(ev.startsInMs)}`)),
         h('div.live-text', {}, h('div.ev', {}, ev.title.replace(/ Grand Prix/i, ' GP').replace(/^UFC Fight Night: /, 'UFC FN: ')), h('div.sess', {}, `${ev.session} · ${localDay(ev.startUtc).split(',')[0]} ${localTime(ev.startUtc)} ${tzName()}`)),
         art ? null : h('div.stripe'))),
     h('div.card-meta', {}, h('span', {}, ev.location), h('span.flags', { style: { margin: 0 } }, Views.watchChips(ev))));
@@ -96,7 +96,7 @@ Views.live = async function live(root) {
     if (!document.body.contains(body)) return clearInterval(timer);
     try {
       lastData = await union.live.list();
-      banner.show([...lastData.live, ...(lastData.justEnded || [])]); // stays up an hour after the end
+      banner.show([...lastData.live, ...(lastData.startingSoon || []), ...(lastData.justEnded || [])]); // up 10 min before the start, until an hour after the end
       render(lastData);
     } catch (e) {
       body.replaceChildren(h('div.state', {}, h('h3', {}, 'Couldn’t load live data'), e.message));
@@ -119,7 +119,7 @@ Views.live = async function live(root) {
           h('div.t', {}, localTime(ev.startUtc)),
           h('div', {}, h('b', {}, Views.sportBadge(ev.sport), `${ev.title} · ${ev.session}`), h('br'), h('small', {}, [ev.circuit, ev.bouts ? `${ev.bouts} fights` : null].filter(Boolean).join(' · '))),
           h('div.flags', { style: { margin: 0 } }, Views.watchChips(ev, { full: true })),
-          h('small', {}, `in ${countdown(ev.startsInMs)}`))))));
+          ev.notice ? h('span.notice-chip', {}, ev.notice) : h('small', {}, `in ${countdown(ev.startsInMs)}`))))));
     body.replaceChildren(...sections, list);
   }
   const timer = setInterval(refresh, 60000);

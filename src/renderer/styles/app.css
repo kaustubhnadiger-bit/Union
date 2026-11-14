@@ -635,6 +635,14 @@ body.tv .lb-slide.tv-focus { outline: none; box-shadow: inset 0 0 0 3px #f5f5f7;
 .lb-live::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: #fff; animation: pulse 1.4s infinite; }
 .lb-live.done { background: #3a3a3c; box-shadow: none; }
 .lb-live.done::before { display: none; }
+.lb-live.soon { background: #ff9f0a; color: #1d1200; box-shadow: 0 0 18px rgba(255,159,10,.5); }
+.lb-live.soon::before { background: #1d1200; }
+.lb-countdown { font-variant-numeric: tabular-nums; letter-spacing: 1px; }
+.lb-delay b { color: #ffb340; letter-spacing: 1px; }
+.lb-delay em { font-style: normal; font-size: .62em; color: var(--lb-dim); letter-spacing: .3px; }
+.badge.notice { background: #ff9f0a; color: #1d1200; }
+.notice-chip { padding: 3px 9px; border-radius: 6px; background: rgba(255,159,10,.18); color: #ff9f0a; font-size: 12px; font-weight: 800; white-space: nowrap; }
+.lb-wait.soon { padding: 40px 10px; color: var(--lb-dim); font-size: 15px; text-align: center; }
 .lb-fresh { font-size: 12.5px; color: var(--lb-dim); font-variant-numeric: tabular-nums; }
 .lb-fresh.stale { color: #ffd60a; }
 .lb-switch { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(255,255,255,.08); }

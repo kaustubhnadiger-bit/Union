@@ -133,8 +133,22 @@ function f1View(st) {
     // Double yellow = race control's latest yellow is DOUBLE YELLOW (F1's track status says only "yellow").
     flag: flagKind ? { kind: flagKind, double: flagKind === 'yellow' && /DOUBLE/.test(msg?.Flag || ''), text: flagText(flagKind, msg) } : null,
     weather: w.AirTemp ? { air: Number(w.AirTemp), track: Number(w.TrackTemp), rain: w.Rainfall === '1' || Number(w.Rainfall) > 0, wind: Number(w.WindSpeed) } : null,
+    delay: f1Delay(st, status, finished),
     rows,
   };
+}
+// Delays: race control announces them ("START DELAYED", "RACE SUSPENDED", "THE RACE WILL RESUME
+// AT 15:32"). Times are the track's local time, shown as they are. Gone once the session (re)starts.
+function f1Delay(st, status, finished) {
+  if (finished || status === 'Started') return null;
+  const msgs = Object.values(st.RaceControlMessages?.Messages || {}).reverse();
+  const pattern = status === 'Aborted' ? /RESUME|RESTART|SUSPEND|DELAY|POSTPON/i : /DELAY|POSTPON|WILL (BE )?(RE)?START|START TIME|NEW START|SUSPEND/i;
+  const m = msgs.find(x => pattern.test(x?.Message || ''));
+  if (!m && status !== 'Aborted') return null;
+  const text = m?.Message || '';
+  const kind = /POSTPON/i.test(text) ? 'Postponed' : /CANCEL/i.test(text) ? 'Cancelled' : status === 'Aborted' || /SUSPEND/i.test(text) ? 'Suspended' : 'Delayed';
+  const t = /\bAT (\d{1,2})[:.](\d{2})\b/i.exec(text) || /\b(\d{1,2})[:.](\d{2})\b/.exec(text);
+  return { kind, at: t ? `${t[1].padStart(2, '0')}:${t[2]}` : null, message: text };
 }
 function flagText(kind, msg) {
   const base = kind === 'yellow' && /DOUBLE/.test(msg?.Flag || '') ? 'Double Yellow'
@@ -264,10 +278,20 @@ function motoView(lt, circuit, weather) {
     lap: total ? { now: Math.min(total, leaderLaps + (finished ? 0 : 1)), total } : null,
     remaining: !total && left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : null,
     flag: kind ? { kind, text: kind === 'red' ? 'Red Flag' : 'Chequered Flag' } : null,
+    // Delayed / postponed / cancelled per MotoGP's own status; the start time is the track's local time.
+    delay: motoDelay(head),
     weather,
     rows,
     track: circuit?.track?.assets?.simple?.path ? { image: circuit.track.assets.simple.path } : null,
   };
+}
+
+function motoDelay(head) {
+  const name = `${head.session_status_name || ''} ${head.session_status_id || ''}`;
+  const kind = /postpon/i.test(name) ? 'Postponed' : /cancel/i.test(name) ? 'Cancelled' : /delay/i.test(name) ? 'Delayed' : null;
+  if (!kind) return null;
+  const t = /^(\d{1,2}):(\d{2})/.exec(head.date_formated || '');
+  return { kind, at: t ? `${t[1].padStart(2, '0')}:${t[2]}` : null, message: head.session_status_name || '' };
 }
 
 function motoLive() {
@@ -349,6 +373,9 @@ function rankLabel(name, division, byName) {
   return here ? `#${r.rank}` : `#${r.rank} ${titleCase(r.division)}`;
 }
 
+// ESPN status names for things that didn't go to plan.
+const espnNotice = name => (/POSTPONED/.test(name || '') ? 'Postponed' : /CANCEL/.test(name || '') ? 'Cancelled' : /DELAY/.test(name || '') ? 'Delayed' : null);
+
 // Per-bout memory between polls: is the clock moving (paused?), when did a fight finish.
 const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: false };
 const ROUND_SECONDS = 300;
@@ -393,6 +420,7 @@ function ufcView(ev, fc, byName) {
       };
     });
     const status = state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming';
+    const notice = espnNotice(st.type?.name);
     // The clock: ESPN gives seconds into the round (a finished fight's clock is when it ended).
     // If it turns out to count down instead, we notice and flip. Not moving for 20 s = paused.
     let clock = null;
@@ -420,7 +448,7 @@ function ufcView(ev, fc, byName) {
       weightClass: titleCase(division) || weightClass, lb: DIVISION_LB[division] || null,
       rounds: c.format?.regulation?.periods || (/main event|title/i.test(note) ? 5 : 3),
       mainEvent: /\bmain event\b/i.test(note) && !/co-main/i.test(note), coMain: /co-main/i.test(note), title: /title fight/i.test(note),
-      red: fighters[0], blue: fighters[1], status, clock, result,
+      red: fighters[0], blue: fighters[1], status, clock, result, notice,
       finishedAt: ufcMemo.finishedAt.get(String(c.id)) || null,
     };
   }).filter(b => b.red && b.blue);
@@ -441,6 +469,7 @@ function ufcView(ev, fc, byName) {
     city: [venue.address?.city, venue.address?.country].filter(Boolean).join(', '), venue: venue.fullName || '',
     date: ev.date,
     status: allDone ? 'finished' : live ? 'running' : 'waiting',
+    notice: espnNotice(ev.status?.type?.name), // the whole event delayed / postponed / cancelled
     session: featured?.part || 'Main Card',
     featured, next,
     results: bouts.filter(b => b.status === 'done' && b !== featured),
@@ -454,7 +483,7 @@ function ufcView(ev, fc, byName) {
 function ufcFixture(saved) {
   const t0 = Date.now();
   return () => {
-    const t = (Date.now() - t0) / 1000;
+    const t = process.env.UNION_LIVE_SOON ? -1 : (Date.now() - t0) / 1000; // "starting soon": no fight has begun
     const k = Math.floor(t / 40), inBout = t % 40;
     const ev = JSON.parse(JSON.stringify(saved.event));
     const fc = JSON.parse(JSON.stringify(saved.fightcenter));
