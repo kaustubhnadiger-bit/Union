@@ -70,7 +70,7 @@ async function serversIn(code) {
 // ---------- credentials (password encrypted by safeStorage: macOS Keychain / Windows DPAPI) ----------
 function credentials() {
   const n = settings.get().nord || {};
-  if (!n.username || !n.passwordEnc) return null;
+  if (!n.username || !n.passwordEnc) return settings.bundledNord(); // friends build: built-in login (or none)
   try { return { username: n.username, password: safeStorage.decryptString(Buffer.from(n.passwordEnc, 'base64')) }; }
   catch { return null; }
 }
@@ -149,6 +149,7 @@ async function status(force = false) {
     mode: s.vpnMode === 'auto' ? 'auto' : 'manual',
     hasCredentials: Boolean(credentials()),
     username: s.nord?.username || '',
+    builtIn: Boolean(settings.bundledNord()) && !s.nord?.passwordEnc, // friends build: login comes with the app
     countries: list.map(c => ({ code: c.code, name: c.name })),
     popular: POPULAR,
     detected: where,

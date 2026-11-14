@@ -104,6 +104,8 @@ player.setEventHandler(evt => {
   if (evt.type === 'closed') {
     vpn.endAutoSession().catch(() => {}); // Automatic mode turned the VPN on for this show → off again
     if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+    // Just closed a "Log in" window: look again so Settings shows the new sign-in state.
+    if (evt.mode === 'login' && evt.service) auth.refresh(evt.service).then(() => send('services:changed')).catch(() => {});
   }
 });
 
@@ -183,15 +185,16 @@ handle('live:list', async () => {
 // Live banner (Live tab): the UI keeps asking for a sport while the banner is on screen.
 liveTiming.setUpdateHandler(view => send('live:timing', view));
 handle('live:watch', sport => liveTiming.watch(sport));
-handle('live:unwatch', () => { liveTiming.unwatch(); return true; });
+handle('live:unwatch', sport => { liveTiming.unwatch(sport); return true; });
 
 // Automatic VPN: a title that needs a VPN → pick the NordVPN country (from where your services
 // have it, in your Play order), connect, then play. "Cancel" while connecting turns it off again.
 let pendingPlay = 0;
 handle('play:cancel', async () => { pendingPlay++; await vpn.endAutoSession(); player.close(); return true; });
+const checkingSignIn = k => send('player:event', { type: 'checking-signin', service: k });
 handle('play:title', async req => {
   const ticket = ++pendingPlay;
-  let r = await play.resolve(req);
+  let r = await play.resolve(req, { onChecking: checkingSignIn });
   if (!r.ok && r.reason === 'vpn' && settings.get().vpnProvider === 'nord' && settings.get().vpnMode === 'auto') {
     const st = await vpn.status();
     const pick = st.hasCredentials && await vpn.bestCountry(r.abroad || {}, play.playOrder());
@@ -201,7 +204,7 @@ handle('play:title', async req => {
       catch (err) { send('vpn:connecting', null); return { ok: false, reason: 'vpn-failed', error: err.message, country: pick.country }; }
       send('vpn:connecting', null);
       if (ticket !== pendingPlay) { await vpn.endAutoSession(); return { ok: false, reason: 'cancelled' }; }
-      r = await play.resolve({ ...req, service: req.service || pick.service, region: pick.country });
+      r = await play.resolve({ ...req, service: req.service || pick.service, region: pick.country }, { onChecking: checkingSignIn });
       if (r.ok) r.vpnAuto = { country: pick.country };
       else await vpn.endAutoSession();
     } else if (st.hasCredentials) {
@@ -225,6 +228,10 @@ handle('play:live', async event => {
   const w = event.watch?.find(x => x.country === here) || event.watch?.find(x => x.service === 'fancode');
   if (!w) return { ok: false, reason: 'no-stream' };
   if (!settings.get().myServices.includes(w.service)) return { ok: false, reason: 'not-mine', service: w.service };
+  // Signed in? Don't open the stream just to land on a login page.
+  let signedIn = await auth.isSignedIn(w.service);
+  if (signedIn === null) { checkingSignIn(w.service); signedIn = await auth.refresh(w.service); }
+  if (signedIn === false) return { ok: false, reason: 'signin', service: w.service };
   player.open({ service: w.service, url: w.url, title: `${event.title} ${event.session}`, mode: 'live', autoSkip: false });
   return { ok: true, service: w.service, url: w.url };
 });
@@ -240,6 +247,12 @@ handle('services:signOutAll', async () => {
   return true;
 });
 handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
+// Settings → Services → Refresh: check each turned-on service again now (one at a time).
+handle('services:refresh', async keys => {
+  const list = (Array.isArray(keys) && keys.length ? keys : settings.get().myServices).filter(k => providers.byKey[k]);
+  for (const k of list) await auth.refresh(k).catch(() => {});
+  return auth.statusAll(providers.PROVIDERS.map(p => p.key));
+});
 handle('player:close', () => player.close());
 // Every card looks the same ("S1 E2 · Half Loop"): fill in missing artwork and missing or junk
 // episode names (page-title scraps like "on JioHotstar") from TMDB, and remember them.
@@ -262,7 +275,7 @@ handle('history:list', () => historyWithArt());
 handle('history:remove', (type, id) => history.remove(type, id).filter(e => onlyEnabled(e.service)));
 handle('history:clear', () => history.clear());
 // First-run setup, cache and "Delete Union completely" (Settings → Data & privacy).
-handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDone === false, hasToken: Boolean(s.tmdbToken), packaged: app.isPackaged }; });
+handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDone === false, hasToken: Boolean(s.tmdbToken), vpnBuiltIn: Boolean(settings.bundledNord()), packaged: app.isPackaged }; });
 handle('app:cacheSize', () => appData.cacheSize());
 handle('app:clearCache', () => appData.clearCache([tmdb, ratings, justwatch, upcoming]));
 handle('app:uninstall', () => appData.uninstall({ vpn, auth, player }));

@@ -29,6 +29,9 @@ Licenses were checked on 29 Oct 2026 using the GitHub API (`gh api repos/<owner>
 - **OpenF1** ([openf1.org](https://openf1.org), CC BY-NC-SA 4.0, free historical data) for the F1 track outlines: one lap of car-location points from the last race at each circuit, cached. Non-commercial use.
 - **MotoGP** (`api.motogp.pulselive.com`, the public feed behind motogp.com, unofficial use) for the MotoGP calendar, live timing and track outlines.
 - **Open-Meteo** ([open-meteo.com](https://open-meteo.com), CC BY 4.0) for the weather at MotoGP circuits.
+- **UFC live banner**: ESPN fight center (fighters, results, photos) and the official rankings from ufc.com, read live, not stored.
+- **Event pictures** on the Live tiles: Formula 1 race-hub photos (media.formula1.com), MotoGP race-weekend photos (photos.motogp.com) and ESPN fighter photos (a.espncdn.com), loaded straight from those sites, not stored in Union.
+- **Sport logos** (`src/renderer/assets/sports/`): the Formula 1, MotoGP and UFC logos are trademarks of their owners, taken from Wikimedia Commons (`F1.svg`, `MotoGP logo (2024).svg`, `UFC Logo.svg`) and cut down to a single colour. They're only used to label each sport's events.
 - **ipapi.co / ipinfo.io / country.is** for "which country am I in?" detection.
 
 ## Explicitly NOT used

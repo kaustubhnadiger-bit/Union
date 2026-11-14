@@ -10,7 +10,23 @@ module.exports = function unionRuntime(params, recipe) {
   const state = { version: params.version, params, reported: {}, attempts: {}, startedAt: Date.now(), playingSince: 0, timer: null };
   window.__union = state;
 
-  const report = (type, data = {}) => console.log('__UNION__' + JSON.stringify({ type, ...data }));
+  // Messages go out as console lines. Some sites (SonyLIV) replace console.log with an empty
+  // function, so log through a hidden blank iframe's own, untouched console instead.
+  let channel = null;
+  const sendLine = line => {
+    try {
+      if (!channel || !channel.frame.isConnected) {
+        const frame = document.createElement('iframe');
+        frame.id = '__union_log'; frame.setAttribute('aria-hidden', 'true'); frame.tabIndex = -1;
+        frame.style.cssText = 'display:none!important';
+        document.documentElement.appendChild(frame);
+        const c = frame.contentWindow.console;
+        channel = { frame, log: c.log.bind(c) };
+      }
+      channel.log(line);
+    } catch { console.log(line); }
+  };
+  const report = (type, data = {}) => sendLine('__UNION__' + JSON.stringify({ type, ...data }));
   const once = (key, fn) => { if (!state.reported[key]) { state.reported[key] = true; fn(); } };
   const tries = (key, max) => { state.attempts[key] = (state.attempts[key] || 0) + 1; return state.attempts[key] <= max; };
   // Like tries(), but survives page reloads (for steps that navigate), so a site that keeps
@@ -52,49 +68,18 @@ module.exports = function unionRuntime(params, recipe) {
   // ---------- overlay ----------
   function overlay() {
     if (!document.body) return;
-    if (!document.getElementById('__union_close')) {
-      const style = document.createElement('style');
-      style.id = '__union_style';
-      style.textContent = `
-        #__union_close{position:fixed;top:18px;left:18px;z-index:2147483647;width:38px;height:38px;border-radius:50%;
-          border:0;background:rgba(30,30,32,.72);color:#fff;font:600 20px/38px -apple-system,"Segoe UI",system-ui;cursor:pointer;
-          backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 18px rgba(0,0,0,.35);transition:opacity .4s}
-        #__union_close:hover{background:rgba(60,60,64,.9)}
-        #__union_close.__idle{opacity:0}
-        #__union_veil{position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;flex-direction:column;align-items:center;pointer-events:none;
-          justify-content:center;gap:18px;color:#f5f5f7;font:500 17px -apple-system,"Segoe UI",system-ui;transition:opacity .5s}
-        #__union_veil.__gone{opacity:0;pointer-events:none}
-        #__union_veil .__spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:__uspin 1s linear infinite}
-        #__union_veil small{color:#a1a1a6;font-size:13px}
-        #__union_cancel{pointer-events:auto;margin-top:8px;height:40px;padding:0 28px;border:0;border-radius:999px;background:#fff;color:#000;
-          font:600 15px -apple-system,"Segoe UI",system-ui;cursor:pointer;transition:transform .15s}
-        #__union_cancel:hover{transform:scale(1.04)}
-        #__union_cancel:active{transform:scale(.97)}
-        @keyframes __uspin{to{transform:rotate(360deg)}}`;
-      document.documentElement.appendChild(style);
-      const btn = document.createElement('button');
-      btn.id = '__union_close'; btn.textContent = '✕'; btn.title = 'Back to Union (Esc)';
-      btn.addEventListener('click', e => { e.stopPropagation(); report('close'); }, true);
-      document.body.appendChild(btn);
-      let idle;
-      const wake = () => { btn.classList.remove('__idle'); clearTimeout(idle); idle = setTimeout(() => btn.classList.add('__idle'), 2500); };
-      document.addEventListener('mousemove', wake, true); wake();
-    }
-    if (params.mode !== 'login' && !state.veilDone && !document.getElementById('__union_veil')) {
-      const veil = document.createElement('div');
-      veil.id = '__union_veil';
-      const vpnLine = params.vpnCountry ? ` · via NordVPN (${params.vpnCountry})` : '';
-      veil.innerHTML = `<div class="__spin"></div><div>Starting ${params.title ? params.title.replace(/</g, '&lt;') : 'playback'}${params.season ? ` · S${params.season} E${params.episode}` : ''}…</div><small>${params.serviceName || ''}${vpnLine}</small><button id="__union_cancel">Cancel</button>`;
-      document.body.appendChild(veil);
-      // Cancel: stop loading and go back to Union (Automatic VPN turns itself off too).
-      veil.querySelector('#__union_cancel').addEventListener('click', e => { e.stopPropagation(); report('cancel'); }, true);
+    // The "Starting…" screen, Cancel and ✕ are drawn by the app over the page (playerWindow.js);
+    // here we only tell it when the mouse moves, so the ✕ shows up again.
+    if (!window.__unionWakeHooked) {
+      window.__unionWakeHooked = true;
+      let lastWake = 0;
+      document.addEventListener('mousemove', () => { const now = Date.now(); if (now - lastWake > 700) { lastWake = now; report('wake'); } }, true);
     }
   }
+  // "Stop covering the page": the video plays, or the page needs you (sign-in, profile, an error).
   function lift(reason) {
     state.veilDone = true;
-    const v = document.getElementById('__union_veil');
-    if (v) { v.classList.add('__gone'); setTimeout(() => v.remove(), 600); }
-    if (reason) report('veil', { reason });
+    if (reason) once('veil:' + reason, () => report('veil', { reason }));
   }
 
   // Reads "S2:E3", "Season 1, Ep. 3", "Season 1 Episode 1"… → { season, episode, name }.

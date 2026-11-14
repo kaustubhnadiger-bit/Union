@@ -20,7 +20,8 @@ window.Setup = (() => {
       const s = { ...U.state.settings };
       const choice = { myServices: [...s.myServices], homeCountry: s.homeCountry, theme: s.theme || 'system', vpnMode: s.vpnMode || 'manual', vpnProvider: s.vpnProvider === 'nord' ? 'nord' : 'app' };
       let tokenOk = info.hasToken;
-      const steps = ['welcome', ...(info.hasToken ? [] : ['tmdb']), 'services', 'country', 'signin', 'vpn', 'look'];
+      // Friends test build: TMDB and the NordVPN login come built in, so those screens are skipped.
+      const steps = ['welcome', ...(info.hasToken ? [] : ['tmdb']), 'services', 'country', 'signin', ...(info.vpnBuiltIn ? [] : ['vpn']), 'look'];
       let i = 0;
 
       const card = h('div.setup-card');

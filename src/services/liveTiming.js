@@ -8,7 +8,8 @@
 //     historical car-location data (CC BY-NC-SA 4.0) from the last race at that circuit, cached.
 // MotoGP: MotoGP's own free timing feed (api.motogp.pulselive.com livetiming-lite) every 4 s, the
 //     track outline image from its calendar, and the weather from Open-Meteo (free, no key).
-// UFC: ESPN's public scoreboard (every bout, live round and clock, winners) every 10 s.
+// UFC: ESPN's public scoreboard (live round and clock) every 10 s plus its fight center (names, photos,
+//     results) every minute; rankings from ufc.com twice a day.
 const fs = require('fs');
 const path = require('path');
 const { app, net } = require('electron');
@@ -19,9 +20,6 @@ const MOTOGP_API = 'https://api.motogp.pulselive.com/motogp/v1';
 const RS = '\x1e'; // SignalR message separator
 
 let onUpdate = () => {};
-let active = null; // { sport, stop() }
-let lastPing = 0;
-let watchdog = null;
 
 const getJson = async url => {
   const res = await net.fetch(url, { headers: { accept: 'application/json' } });
@@ -302,71 +300,240 @@ function motoLive() {
   return { stop() { stopped = true; clearTimeout(timer); } };
 }
 
-// ---------- UFC (ESPN's public scoreboard; the banner for it comes later) ----------
-// Every bout of tonight's card: who, weight class, part of the card, live round and clock, winner.
-function ufcView(ev) {
+// ---------- UFC ----------
+// ESPN's public feeds: the scoreboard (live round and clock) every 10 s, and its "fight center" for
+// the same card every minute (first/last names, full-body photos, countries, weight class, Main
+// Event / Title Fight, how each fight ended). Rankings: UFC's own rankings page, twice a day.
+const ESPN_SCOREBOARD = 'https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard';
+const ESPN_FIGHTCENTER = id => `https://site.web.api.espn.com/apis/common/v3/sports/mma/ufc/fightcenter/${encodeURIComponent(id)}`;
+const ESPN_IMG = (pathPart, w) => `https://a.espncdn.com/combiner/i?img=${encodeURIComponent(pathPart)}&w=${w}`;
+const nameKey = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+// "W Bantamweight" / "Women's Bantamweight" → "womens bantamweight"
+const divisionKey = s => nameKey(String(s || '').replace(/^W\.? /, "Women's ").replace(/ - .*/, ''));
+const DIVISION_LB = { flyweight: 125, bantamweight: 135, featherweight: 145, lightweight: 155, welterweight: 170, middleweight: 185, 'light heavyweight': 205, heavyweight: 265, 'womens strawweight': 115, 'womens flyweight': 125, 'womens bantamweight': 135, 'womens featherweight': 145 };
+const decodeHtml = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+
+// name → { division, rank } (rank 0 = champion), from ufc.com/rankings (the official ones).
+let rankings = { at: 0, byName: new Map() };
+async function ufcRankings() {
+  if (Date.now() - rankings.at < 12 * 3600000) return rankings.byName;
+  try {
+    const res = await net.fetch('https://www.ufc.com/rankings', { headers: { accept: 'text/html' } });
+    if (!res.ok) throw new Error(`ufc.com ${res.status}`);
+    const page = await res.text();
+    const byName = new Map();
+    for (const group of page.split('<div class="view-grouping-header">').slice(1)) {
+      const division = divisionKey(decodeHtml(group.slice(0, group.indexOf('</div>'))));
+      if (/pound/.test(division)) continue;
+      const champ = /<h5>\s*<a[^>]*>([\s\S]*?)<\/a>/.exec(group);
+      if (champ) byName.set(nameKey(decodeHtml(champ[1])), { division, rank: 0 });
+      for (const m of group.matchAll(/views-field-weight-class-rank">\s*(\d+)\s*<\/td>[\s\S]*?views-field-title">[\s\S]*?<a[^>]*>([\s\S]*?)<\/a>/g)) {
+        const k = nameKey(decodeHtml(m[2]));
+        if (!byName.has(k)) byName.set(k, { division, rank: Number(m[1]) });
+      }
+    }
+    if (!byName.size) throw new Error('no rankings found on the page');
+    rankings = { at: Date.now(), byName };
+  } catch (err) {
+    console.warn('[live] UFC rankings:', err.message);
+    rankings.at = Date.now() - 11 * 3600000; // try again in an hour
+  }
+  return rankings.byName;
+}
+const titleCase = s => s.replace(/\bwomens\b/, "women's").replace(/\b\w/g, c => c.toUpperCase());
+function rankLabel(name, division, byName) {
+  const r = byName.get(nameKey(name));
+  if (!r) return null;
+  const here = r.division === division;
+  if (r.rank === 0) return here ? 'Champion' : `${titleCase(r.division)} champion`;
+  return here ? `#${r.rank}` : `#${r.rank} ${titleCase(r.division)}`;
+}
+
+// Per-bout memory between polls: is the clock moving (paused?), when did a fight finish.
+const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: false };
+const ROUND_SECONDS = 300;
+
+function ufcView(ev, fc, byName) {
+  const now = Date.now();
+  const fcComps = new Map();
+  for (const card of Object.values(fc?.cards || {})) for (const c of card.competitions || []) fcComps.set(String(c.id), c);
   const comps = ev.competitions || [];
   const starts = [...new Set(comps.map(c => c.date))].sort();
-  const parts = ['Early Prelims', 'Prelims', 'Main Card'].slice(-starts.length);
-  const fighter = x => ({ name: x.athlete?.displayName || '', short: x.athlete?.shortName || '', country: x.athlete?.flag?.alt || '', record: x.records?.[0]?.summary || '', winner: Boolean(x.winner) });
+  const partsByTime = ['Early Prelims', 'Prelims', 'Main Card'].slice(-starts.length);
+
   const bouts = comps.map(c => {
-    const st = c.status || {}, state = st.type?.state; // pre / in / post
-    const [red, blue] = [...(c.competitors || [])].sort((a, b) => a.order - b.order).map(fighter);
+    const f = fcComps.get(String(c.id)) || {};
+    const st = c.status || f.status || {};
+    const state = st.type?.state; // pre / in / post
+    const note = f.note || '';
+    const weightClass = f.type?.text || c.type?.abbreviation || '';
+    const division = divisionKey(weightClass);
+    const fcFighters = new Map((f.competitors || []).map(x => [String(x.id), x]));
+    const fighters = [...(c.competitors || [])].sort((a, b) => (a.order || 0) - (b.order || 0)).map((x, i) => {
+      const fx = fcFighters.get(String(x.id)) || {};
+      const a = { ...(x.athlete || {}), ...(fx.athlete || {}) };
+      const name = a.displayName || '';
+      const parts = name.split(' ');
+      const id = String(x.id || a.id || '');
+      return {
+        id, name,
+        first: a.firstName || (parts.length > 1 ? parts.slice(0, -1).join(' ') : ''),
+        last: a.lastName || parts.at(-1) || name,
+        country: a.country || a.flag?.alt || '',
+        record: fx.displayRecord || x.records?.[0]?.summary || '',
+        winner: Boolean(x.winner ?? fx.winner),
+        rank: rankLabel(name, division, byName),
+        // Full-body photos (left fighter faces right, right fighter faces left); head-and-shoulders as a fallback.
+        photos: id ? [
+          ESPN_IMG(`/i/headshots/mma/players/stance/${i === 0 ? 'left' : 'right'}/${id}.png`, 360),
+          ESPN_IMG(`/i/headshots/mma/players/stance/${i === 0 ? 'right' : 'left'}/${id}.png`, 360),
+          ESPN_IMG(`/i/headshots/mma/players/full/${id}.png`, 500),
+        ] : [],
+        thumb: id ? ESPN_IMG(`/i/headshots/mma/players/full/${id}.png`, 160) : null,
+      };
+    });
+    const status = state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming';
+    // The clock: ESPN gives seconds into the round (a finished fight's clock is when it ended).
+    // If it turns out to count down instead, we notice and flip. Not moving for 20 s = paused.
+    let clock = null;
+    if (status === 'live') {
+      let secs = Number(st.clock) || 0;
+      const period = st.period || 1;
+      const prev = ufcMemo.clocks.get(String(c.id));
+      if (prev && prev.period === period && prev.secs !== secs) ufcMemo.countsDown = secs < prev.secs;
+      const still = prev && prev.period === period && prev.secs === secs;
+      const since = still ? prev.since : now;
+      ufcMemo.clocks.set(String(c.id), { period, secs, since });
+      const elapsed = ufcMemo.countsDown ? ROUND_SECONDS - secs : secs;
+      const between = /end|break|interval/i.test(`${st.type?.name || ''} ${st.type?.detail || ''}`);
+      clock = { round: period, elapsed: Math.max(0, Math.min(ROUND_SECONDS, elapsed)), roundSeconds: ROUND_SECONDS, at: now, paused: between || (still && now - since > 20000), between };
+    }
+    if (status === 'done' && !ufcMemo.finishedAt.has(String(c.id))) ufcMemo.finishedAt.set(String(c.id), now);
+    const result = status === 'done' ? {
+      method: f.status?.result?.displayName || st.result?.displayName || '',
+      detail: f.status?.result?.displayDescription || '',
+      round: st.period || f.status?.period || null,
+      time: st.displayClock || f.status?.displayClock || '',
+    } : null;
     return {
-      id: c.id, part: parts[starts.indexOf(c.date)] || '', weightClass: c.type?.abbreviation || '', rounds: c.format?.regulation?.periods || 3,
-      red, blue, status: state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming',
-      round: st.period || null, clock: st.displayClock || null, result: st.type?.shortDetail || '',
+      id: String(c.id), part: f.cardSegment?.description || partsByTime[starts.indexOf(c.date)] || '',
+      weightClass: titleCase(division) || weightClass, lb: DIVISION_LB[division] || null,
+      rounds: c.format?.regulation?.periods || (/main event|title/i.test(note) ? 5 : 3),
+      mainEvent: /\bmain event\b/i.test(note) && !/co-main/i.test(note), coMain: /co-main/i.test(note), title: /title fight/i.test(note),
+      red: fighters[0], blue: fighters[1], status, clock, result,
+      finishedAt: ufcMemo.finishedAt.get(String(c.id)) || null,
     };
-  });
+  }).filter(b => b.red && b.blue);
+
+  // What to feature: the fight that's on; a fight that just ended (for 8 minutes, to show who won);
+  // otherwise the next one; once the night is over, the main event.
   const live = bouts.find(b => b.status === 'live');
-  const next = bouts.find(b => b.status === 'upcoming');
-  const venue = comps[0]?.venue;
+  const justDone = bouts.filter(b => b.status === 'done' && b.finishedAt && now - b.finishedAt < 8 * 60000).at(-1);
+  const upcoming = bouts.filter(b => b.status === 'upcoming');
+  const allDone = bouts.length && bouts.every(b => b.status === 'done');
+  const featured = live || justDone || upcoming[0] || bouts.find(b => b.mainEvent) || bouts.at(-1) || null;
+  const next = upcoming.find(b => b !== featured) || null;
+  const venue = fc?.venue || comps[0]?.venue || {};
+  const number = /^UFC (\d+)/.exec(ev.name || '')?.[1] || null;
   return {
-    sport: 'ufc', title: ev.name, session: (live || next)?.part || 'Main Card',
-    circuit: [venue?.fullName, venue?.address?.city].filter(Boolean).join(', '),
-    status: ev.status?.type?.state === 'post' ? 'finished' : live ? 'running' : 'waiting',
-    current: live || next || null, bouts,
+    sport: 'ufc', title: ev.name, number,
+    subtitle: (ev.name || '').replace(/^UFC (Fight Night|\d+): /, ''),
+    city: [venue.address?.city, venue.address?.country].filter(Boolean).join(', '), venue: venue.fullName || '',
+    date: ev.date,
+    status: allDone ? 'finished' : live ? 'running' : 'waiting',
+    session: featured?.part || 'Main Card',
+    featured, next,
+    results: bouts.filter(b => b.status === 'done' && b !== featured),
+    bouts,
+  };
+}
+
+// Test hook (UNION_LIVE_FIXTURE with a "ufc" entry: a saved scoreboard event + fight center for a
+// finished card): replay the night fast, one fight every 40 s (rounds of 12 s with a short break,
+// then 8 s between fights showing the result).
+function ufcFixture(saved) {
+  const t0 = Date.now();
+  return () => {
+    const t = (Date.now() - t0) / 1000;
+    const k = Math.floor(t / 40), inBout = t % 40;
+    const ev = JSON.parse(JSON.stringify(saved.event));
+    const fc = JSON.parse(JSON.stringify(saved.fightcenter));
+    const fcById = new Map(); for (const card of Object.values(fc.cards || {})) for (const c of card.competitions || []) fcById.set(String(c.id), c);
+    const gap = inBout >= 32; // between fights: this one has ended, the next hasn't started
+    ev.competitions.forEach((c, i) => {
+      const f = fcById.get(String(c.id));
+      if (i < k || (i === k && gap)) return; // finished, as it really ended
+      const idle = { type: { state: i === k ? 'in' : 'pre', name: i === k ? 'STATUS_IN_PROGRESS' : 'STATUS_SCHEDULED', detail: '' } };
+      for (const x of c.competitors) x.winner = false;
+      if (f) { for (const x of f.competitors) x.winner = false; delete f.status.result; }
+      if (i > k) { c.status = { ...idle, period: 0, clock: 0 }; return; }
+      const round = Math.min(3, 1 + Math.floor(inBout / 12));
+      const inRound = inBout % 12;
+      const pausedNow = inRound >= 10; // a 2 s "break" at the end of each round
+      c.status = { ...idle, period: round, clock: pausedNow ? 300 : Math.round(inRound * 30), displayClock: '' };
+      if (pausedNow) c.status.type = { state: 'in', name: 'STATUS_END_PERIOD', detail: `End of Round ${round}` };
+    });
+    return { ev, fc };
   };
 }
 
 function ufcLive() {
   let stopped = false, timer = null;
+  let fc = null; // { id, at, data }
+  const saved = process.env.UNION_LIVE_FIXTURE && JSON.parse(fs.readFileSync(process.env.UNION_LIVE_FIXTURE, 'utf8')).ufc;
+  const replay = saved ? ufcFixture(saved) : null;
   async function tick() {
     if (stopped) return;
     try {
-      const day = d => d.toISOString().slice(0, 10).replace(/-/g, '');
-      const now = Date.now();
-      const data = await getJson(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${day(new Date(now - 86400000))}-${day(new Date(now + 86400000))}`);
-      // The event that's on (or the nearest one): a card runs ~6 hours from its first bout.
-      const ev = (data.events || []).sort((a, b) => Math.abs(new Date(a.date) - now) - Math.abs(new Date(b.date) - now))[0];
-      onUpdate(ev ? { ...ufcView(ev), updatedAt: Date.now() } : { sport: 'ufc', error: 'No UFC event right now.' });
+      const byName = await ufcRankings();
+      if (replay) {
+        const { ev, fc: data } = replay();
+        onUpdate({ ...ufcView(ev, data, byName), updatedAt: Date.now() });
+      } else {
+        const day = d => d.toISOString().slice(0, 10).replace(/-/g, '');
+        const now = Date.now();
+        const data = await getJson(`${ESPN_SCOREBOARD}?dates=${day(new Date(now - 86400000))}-${day(new Date(now + 86400000))}`);
+        // The event that's on (or the nearest one): a card runs ~6 hours from its first bout.
+        const ev = (data.events || []).sort((a, b) => Math.abs(new Date(a.date) - now) - Math.abs(new Date(b.date) - now))[0];
+        if (ev && (!fc || fc.id !== ev.id || now - fc.at > 60000)) {
+          try { fc = { id: ev.id, at: now, data: await getJson(ESPN_FIGHTCENTER(ev.id)) }; } catch (err) { console.warn('[live] UFC fight center:', err.message); }
+        }
+        onUpdate(ev ? { ...ufcView(ev, fc?.id === ev.id ? fc.data : null, byName), updatedAt: Date.now() } : { sport: 'ufc', error: 'No UFC event right now.' });
+      }
     } catch (err) {
       console.warn('[live] UFC:', err.message);
       onUpdate({ sport: 'ufc', error: 'Couldn’t reach the UFC results. Retrying…' });
     }
-    if (!stopped) timer = setTimeout(tick, 10000);
+    if (!stopped) timer = setTimeout(tick, replay ? 2000 : 10000);
   }
   tick();
   return { stop() { stopped = true; clearTimeout(timer); } };
 }
 
 // ---------- control ----------
-function stop() {
-  active?.stop();
-  active = null;
-  clearInterval(watchdog);
-  watchdog = null;
+// Several sports can be watched at once (the banner carousel shows each live one). Each keeps
+// running while the UI keeps asking for it; no ask for 30 s = that feed stops.
+const running = new Map(); // sport → { stop(), lastPing }
+let watchdogTimer = null;
+function stopSport(sport) {
+  running.get(sport)?.stop();
+  running.delete(sport);
+  if (!running.size) { clearInterval(watchdogTimer); watchdogTimer = null; }
+}
+function stop(sport) {
+  if (sport) return stopSport(sport);
+  for (const k of [...running.keys()]) stopSport(k);
 }
 
-// The banner asks for a sport and keeps asking while it's on screen.
 function watch(sport) {
-  lastPing = Date.now();
-  if (active?.sport === sport) return true;
-  stop();
   const sources = { f1: f1Live, motogp: motoLive, ufc: ufcLive };
   if (!sources[sport]) return false;
-  active = { sport, ...sources[sport]() };
-  watchdog = setInterval(() => { if (Date.now() - lastPing > 30000) stop(); }, 5000);
+  const cur = running.get(sport);
+  if (cur) { cur.lastPing = Date.now(); return true; }
+  running.set(sport, { ...sources[sport](), lastPing: Date.now() });
+  if (!watchdogTimer) watchdogTimer = setInterval(() => {
+    for (const [k, v] of running) if (Date.now() - v.lastPing > 30000) stopSport(k);
+  }, 5000);
   return true;
 }
 

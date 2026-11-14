@@ -118,6 +118,7 @@ window.App = (() => {
     switch (evt.type) {
       case 'login': toast(`Log in to ${name} once in the player window. Union will remember it.`, { ms: 7000 }); break;
       case 'logged-in': toast(`Signed in to ${name} ✓`); break;
+      case 'checking-signin': toast(`Checking you're signed in to ${name}…`, { ms: 4000 }); break;
       case 'google-signin': toast(`Google doesn’t allow signing in inside apps. Log in to ${name} with your phone number or email instead${evt.service === 'fancode' ? ' (FanCode sends you an OTP)' : ''}.`, { ms: 9000 }); break;
       case 'finished-title': toast(`You finished ${evt.title}. Removed from Continue Watching.`, { ms: 5000 }); break;
       case 'profile-needed': toast(evt.wanted

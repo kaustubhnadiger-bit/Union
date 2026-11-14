@@ -18,17 +18,37 @@ Views.settings = async function settingsView(root) {
   const section = (id, title, intro, ...cards) => h('section.set-section', { id: `set-${id}` },
     h('h2.set-title', {}, title), intro ? h('p.set-intro', {}, intro) : null, ...cards);
   const card = (...rows) => h('div.set-card', {}, ...rows);
+  // Puts a small button at the right end of a section's title.
+  const withAction = (sec, btn) => { const t = sec.querySelector('.set-title'); t.classList.add('with-action'); t.append(btn); return sec; };
 
   // ---------- Services ----------
   const signinLabel = {};
-  union.services.status().then(st => {
+  const showStatus = st => {
     for (const [k, v] of Object.entries(st)) {
       const el = signinLabel[k];
       if (!el) continue;
       el.textContent = v === true ? '✓ Signed in' : v === false ? 'Not signed in' : 'Not checked yet';
       el.style.color = v === true ? 'var(--ok)' : 'var(--text-3)';
     }
-  }).catch(() => {});
+  };
+  union.services.status().then(showStatus).catch(() => {});
+  // A "Log in" window was just closed and checked again (main.js): show the new state.
+  const offChanged = union.services.onChanged(() => {
+    if (!document.body.contains(servicesCard)) return offChanged();
+    union.services.status().then(showStatus).catch(() => {});
+  });
+  // Refresh: look at each turned-on service again now (opens its page out of sight; ~5–10s each).
+  const refreshBtn = h('button.btn.btn-glass.btn-sm.refresh-btn', {
+    title: 'Check again whether you’re signed in to each service',
+    onclick: async () => {
+      if (refreshBtn.disabled) return;
+      refreshBtn.disabled = true; refreshBtn.classList.add('spinning');
+      for (const k of U.state.settings.myServices) if (signinLabel[k]) { signinLabel[k].textContent = 'Checking…'; signinLabel[k].style.color = 'var(--text-3)'; }
+      try { showStatus(await union.services.refresh()); toast('Sign-in status updated', { ms: 1800 }); }
+      catch (e) { toast(e.message, { error: true }); union.services.status().then(showStatus).catch(() => {}); }
+      finally { refreshBtn.disabled = false; refreshBtn.classList.remove('spinning'); }
+    },
+  }, h('span.refresh-icon', { 'aria-hidden': 'true' }, '↻'), 'Refresh');
   const PROFILE_SERVICES = ['netflix', 'prime', 'hotstar']; // services with a "Who's watching?" screen
   const profileInput = key => [
     h('input.input.profile-input', {
@@ -241,7 +261,7 @@ Views.settings = async function settingsView(root) {
   }, label)));
 
   const content = h('div.set-content', {},
-    section('services', 'Services', 'Turn on the services you pay for. “Log in” opens each one’s official sign-in page once and the app remembers it. Profile = the name picked on “Who’s watching?”; leave it empty to choose yourself.', servicesCard),
+    withAction(section('services', 'Services', 'Turn on the services you pay for. “Log in” opens each one’s official sign-in page once and the app remembers it (press Refresh if a sign-in doesn’t show). Profile = the name picked on “Who’s watching?”; leave it empty to choose yourself.', servicesCard), refreshBtn),
 
     section('order', 'Play order', 'When a title is on more than one of your services (like House on Netflix and JioHotstar), Play uses the first service in this order that has it. Services you’re signed out of are skipped.', orderBox),
 
@@ -260,7 +280,7 @@ Views.settings = async function settingsView(root) {
           seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
         row('VPN country', `Used by the switch (${vpnCountries.length || 'all'} NordVPN countries; NordVPN picks its least-busy server). Automatic mode picks the country per title.`, serverSelect)] : [])),
       s.vpnProvider === 'nord' ? card(
-        h('div.set-row.stacked', {},
+        s.nord?.builtIn ? h('div.set-row.stacked', {}, h('div.set-label', {}, 'NordVPN login', h('small', {}, 'Built into this test build: nothing to set up.'))) : h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
             h('small', {}, `Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this ${U.device}; the password is encrypted by ${U.secretStore}.`)),
           h('div.nord-form', {}, nordUser, nordPass,
