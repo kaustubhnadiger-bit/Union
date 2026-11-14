@@ -1,7 +1,8 @@
 // Player window: loads the service's OFFICIAL page in a persistent session (logins are kept),
-// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to Union.
+// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to Union, always:
+// the ✕ is drawn by the app (not the page), so it works mid-load, and a page can't refuse to close.
 // Playback uses castLabs' Widevine CDM only — we never touch or extract DRM.
-const { BrowserWindow } = require('electron');
+const { BrowserWindow, WebContentsView } = require('electron');
 const { byKey } = require('../services/providers');
 const runtime = require('./automation/runtime');
 
@@ -35,13 +36,60 @@ function realClick(wc, x, y) {
   wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
 }
 
+// Close no matter what: skip any "Leave site?" prompt (see will-prevent-unload below), leave full
+// screen first so macOS doesn't leave a black Space behind, and if anything hangs, destroy it.
 function close() {
-  if (player && !player.isDestroyed()) {
-    if (player.isFullScreen()) {
-      player.once('leave-full-screen', () => player && !player.isDestroyed() && player.close());
-      player.setFullScreen(false);
-    } else player.close();
-  }
+  const w = player;
+  if (!w || w.isDestroyed()) return;
+  if (!w.webContents.isDestroyed()) { w.webContents.setAudioMuted(true); w.webContents.stop(); }
+  const kill = () => { if (!w.isDestroyed()) w.destroy(); };
+  if (w.isFullScreen()) {
+    w.once('leave-full-screen', () => w.isDestroyed() || w.close());
+    w.setFullScreen(false);
+    setTimeout(() => w.isDestroyed() || w.close(), 1200); // leave-full-screen never came
+  } else w.close();
+  setTimeout(kill, 2500); // still open (page blocked it, or it hung): force it
+}
+
+// The ✕ button: a tiny view the app owns, layered over the page. Shown while a page loads and
+// whenever the mouse moves (the page script reports that), hidden after a few idle seconds.
+const CLOSE_HTML = `<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;background:transparent;overflow:hidden}
+button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:38px;height:38px;margin:4px;border-radius:50%;
+background:rgba(30,30,32,.78);color:#fff;font:600 19px/1 -apple-system,system-ui,"Segoe UI",sans-serif;cursor:pointer;
+box-shadow:0 2px 10px rgba(0,0,0,.4);transition:opacity .35s,background .15s,transform .15s}
+button:hover{background:rgba(70,70,74,.95);transform:scale(1.06)}button:active{transform:scale(.94)}
+body.idle button{opacity:0}
+</style><body><button title="Back to Union (Esc)" aria-label="Close">✕</button><script>
+let t, pinned = false;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); if (!pinned) t = setTimeout(() => document.body.classList.add('idle'), 2500); };
+window.pin = on => { pinned = on; wake(); };
+window.wake = wake;
+document.querySelector('button').addEventListener('click', () => console.log('__UNION_CLOSE__'));
+document.addEventListener('mousemove', wake);
+wake();
+</script>`;
+
+function addCloseButton(win) {
+  const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+  view.setBackgroundColor('#00000000');
+  win.contentView.addChildView(view);
+  const place = () => {
+    if (win.isDestroyed()) return;
+    // Windowed on macOS: sit to the right of the red/yellow/green buttons instead of on top of them.
+    const left = process.platform === 'darwin' && !win.isFullScreen() ? 78 : 14;
+    view.setBounds({ x: left, y: 14, width: 46, height: 46 });
+  };
+  place();
+  for (const e of ['enter-full-screen', 'leave-full-screen', 'resize']) win.on(e, place);
+  view.webContents.on('console-message', (event, _l, legacy) => { if ((event?.message ?? legacy) === '__UNION_CLOSE__') close(); });
+  view.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && (input.key === 'Escape' || (input.meta && input.key.toLowerCase() === 'w'))) { event.preventDefault(); close(); }
+  });
+  view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(CLOSE_HTML)}`);
+  const run = js => { if (!view.webContents.isDestroyed()) view.webContents.executeJavaScript(js).catch(() => {}); };
+  win.on('closed', () => { if (!view.webContents.isDestroyed()) view.webContents.close(); });
+  return { pin: on => run(`window.pin && pin(${on})`), wake: () => run('window.wake && wake()') };
 }
 
 // opts: { service, url, title, season, episode, needsEpisodePick, profile, autoSkip, mode: 'play'|'login'|'live', titleId }
@@ -61,6 +109,11 @@ function open(opts) {
       },
     });
     const wc = player.webContents;
+    const closeBtn = addCloseButton(player);
+    wc.on('did-start-loading', () => closeBtn.pin(true));
+    wc.on('did-stop-loading', () => closeBtn.pin(false));
+    // A page asking "Leave site?" on close: ignore it and close anyway.
+    wc.on('will-prevent-unload', event => event.preventDefault());
 
     // Re-inject on every page load and in-page (SPA) navigation.
     wc.on('dom-ready', () => inject(wc));
@@ -72,6 +125,7 @@ function open(opts) {
       if (typeof message !== 'string' || !message.startsWith('__UNION__')) return;
       let msg; try { msg = JSON.parse(message.slice(9)); } catch { return; }
       if (msg.type === 'close') return close();
+      if (msg.type === 'wake') return closeBtn.wake();
       if (msg.type === 'tap') return realClick(wc, msg.x, msg.y);
       if (msg.type === 'hover') return wc.isDestroyed() || wc.sendInputEvent({ type: 'mouseMove', x: msg.x, y: msg.y }); // reveals player controls
       if (msg.type === 'login' && player && !player.isDestroyed() && player.isFullScreen()) player.setFullScreen(false);
@@ -103,7 +157,7 @@ function open(opts) {
     player.on('closed', () => {
       const last = current;
       player = null; current = null;
-      onEvent({ type: 'closed', service: last?.service, title: last?.title });
+      onEvent({ type: 'closed', service: last?.service, title: last?.title, mode: last?.mode });
     });
     player.once('ready-to-show', () => {
       player.show();

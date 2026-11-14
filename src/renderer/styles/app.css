@@ -356,14 +356,27 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .live-art .stripe { position: absolute; right: -30px; bottom: -40px; width: 200px; height: 200px; border-radius: 50%; border: 22px solid rgba(255,255,255,.06); }
 .live-list { padding: 0 var(--gutter); }
 /* Sport filter (All / F1 / MotoGP / UFC) and the small sport badges next to event names. */
-.live-filter { margin: 0 var(--gutter) 6px; width: max-content; }
-.live-filter button { display: inline-flex; align-items: center; gap: 7px; }
-.sport-badge { display: inline-flex; align-items: center; justify-content: center; height: 18px; padding: 0 6px; margin-right: 8px; border-radius: 4px; font-size: 10.5px; font-weight: 900; letter-spacing: .3px; line-height: 1; vertical-align: 2px; color: #fff; }
-.live-filter .sport-badge { margin-right: 0; height: 20px; font-size: 11.5px; padding: 0 8px; }
-.live-filter button:not(.on) .sport-badge { opacity: .6; }
-.sport-badge.f1 { background: #e10600; font-style: italic; }
-.sport-badge.motogp { background: #ff6b00; font-style: italic; }
-.sport-badge.ufc { background: #111; border: 1px solid #d20a0a; color: #fff; letter-spacing: .8px; }
+/* Sport filter: logo buttons; the picked one grows and glows in its sport's colour. */
+.live-filter { display: flex; align-items: center; gap: 10px; margin: 2px var(--gutter) 10px; padding: 6px 0; width: max-content; }
+.live-filter button { --glow: rgba(255,255,255,.55); display: inline-flex; align-items: center; justify-content: center; height: 40px; padding: 0 16px; border: 0; border-radius: 12px; background: transparent; color: var(--text); font-size: 15px; font-weight: 700; opacity: .5; cursor: pointer;
+  transition: transform .25s var(--ease), opacity .25s var(--ease), filter .25s var(--ease); }
+.live-filter button:hover { opacity: .85; }
+.live-filter button.on { opacity: 1; transform: scale(1.3); filter: drop-shadow(0 0 4px var(--glow)) drop-shadow(0 0 12px var(--glow)); }
+.live-filter button.f1 { --glow: rgba(225,6,0,.9); }
+.live-filter button.motogp { --glow: rgba(255,107,0,.85); }
+.live-filter button.ufc { --glow: rgba(210,10,10,.9); }
+.live-filter .sport-logo { height: 17px; margin: 0; vertical-align: 0; }
+.live-filter button.f1 .sport-logo { height: 15px; }
+.live-filter button.ufc .sport-logo { height: 19px; }
+body.tv .live-filter button.tv-focus { outline-offset: 4px; opacity: 1; }
+/* Official logos used as masks so they take the text colour (F1 stays red). */
+.sport-logo { display: inline-block; flex: none; height: 13px; margin-right: 9px; vertical-align: -1px; background: currentColor;
+  -webkit-mask: var(--logo) center / contain no-repeat; mask: var(--logo) center / contain no-repeat; }
+.sport-logo.f1 { --logo: url(../assets/sports/f1.svg); aspect-ratio: 120 / 30; background: #e10600; }
+.sport-logo.motogp { --logo: url(../assets/sports/motogp.svg); aspect-ratio: 509.7 / 81.5; }
+.sport-logo.ufc { --logo: url(../assets/sports/ufc.svg); aspect-ratio: 531.7 / 180.8; height: 15px; }
+.live-art .sport .sport-logo { height: 18px; margin: 0; }
+.live-art .sport .sport-logo.ufc { height: 22px; }
 .live-art .sport { display: inline-flex; align-items: center; }
 .day { margin-top: 28px; }
 .day h3 { font-size: 15px; color: var(--text-2); font-weight: 600; margin: 0 0 10px; text-transform: uppercase; letter-spacing: .8px; }
@@ -410,6 +423,12 @@ main { padding-top: var(--nav-h); min-height: 100vh; }
 .set-nav-item.on { background: var(--chip-hover); color: var(--text); }
 .set-section { margin-bottom: 34px; scroll-margin-top: calc(var(--nav-h) + 16px); }
 .set-title { font-size: 20px; font-weight: 700; letter-spacing: -.3px; margin: 0 0 6px; }
+.set-title.with-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; max-width: none; }
+.refresh-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; letter-spacing: 0; }
+.refresh-btn .refresh-icon { display: inline-block; font-size: 15px; line-height: 1; }
+.refresh-btn.spinning .refresh-icon { animation: refresh-spin .9s linear infinite; }
+.refresh-btn:disabled { opacity: .6; cursor: default; }
+@keyframes refresh-spin { to { transform: rotate(360deg); } }
 .set-intro { color: var(--text-2); font-size: 13.5px; line-height: 1.5; margin: 0 0 12px; max-width: 760px; }
 .set-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .set-row { display: flex; align-items: center; gap: 16px; padding: 13px 18px; min-height: 58px; }

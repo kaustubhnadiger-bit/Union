@@ -2,9 +2,10 @@
 // live timing banner (liveBanner.js) on top while one is running. Filter by sport; refreshes every
 // 60s while open.
 
-// Small sport badge shown next to event names (our own drawing, in each sport's colours).
-Views.sportBadge = sport => U.h(`span.sport-badge.${sport}`, { title: { f1: 'Formula 1', motogp: 'MotoGP', ufc: 'UFC' }[sport] || sport },
-  { f1: 'F1', motogp: 'MotoGP', ufc: 'UFC' }[sport] || sport);
+// Sport logo shown next to event names: the official F1 / MotoGP / UFC marks (assets/sports/*.svg),
+// used as a mask so they take the surrounding text colour (F1 stays red).
+const SPORT_NAMES = { f1: 'Formula 1', motogp: 'MotoGP', ufc: 'UFC' };
+Views.sportBadge = sport => U.h(`span.sport-logo.${sport}`, { role: 'img', 'aria-label': SPORT_NAMES[sport] || sport, title: SPORT_NAMES[sport] || sport });
 
 Views.liveCard = function liveCard(ev) {
   const { h, fmtTime, fmtDay, countdown, flag } = U;
@@ -13,7 +14,7 @@ Views.liveCard = function liveCard(ev) {
   return h('div.card.live-card', { onclick: () => playLive(ev), title: isLive ? 'Play live' : ev.watch[0] ? `Opens ${C.provider(ev.watch[0].service)?.name}` : 'Not on your services' },
     h('div.card-img', { style: { aspectRatio: 'auto' } },
       h(`div.live-art${isLive ? '' : '.upcoming'}`, {},
-        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('span.sport', {}, Views.sportBadge(ev.sport), ev.sport === 'f1' ? 'FORMULA 1' : ''), // the badge already says MotoGP / UFC
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center' } }, h('span.sport', {}, Views.sportBadge(ev.sport)),
           isLive ? h('span.badge.live', {}, `LIVE · ${ev.elapsedMin}′`) : h('span.badge.other', {}, `in ${countdown(ev.startsInMs)}`)),
         h('div', {}, h('div.ev', {}, ev.title.replace(/ Grand Prix/i, ' GP').replace(/^UFC Fight Night: /, 'UFC FN: ')), h('div.sess', {}, `${ev.session} · ${fmtDay(ev.startUtc).split(',')[0]} ${fmtTime(ev.startUtc)} IST`)),
         h('div.stripe'))),
@@ -37,10 +38,17 @@ Views.live = async function live(root) {
   let pick = 'all';
   try { pick = localStorage.getItem('live-sport') || 'all'; } catch { /* fine */ }
   let lastData = null;
-  const filterBar = h('div.live-filter.seg');
-  const renderFilter = () => filterBar.replaceChildren(...SPORTS.map(([v, l]) => h(`button${v === pick ? '.on' : ''}`, {
-    onclick: () => { pick = v; try { localStorage.setItem('live-sport', v); } catch { /* fine */ } renderFilter(); if (lastData) render(lastData); },
-  }, v === 'all' ? l : Views.sportBadge(v))));
+  // Logo buttons; the picked one grows and glows in its sport's colour. Built once and updated in
+  // place, so keyboard / TV-mode focus stays on the button you pressed.
+  const filterBar = h('div.live-filter', { role: 'tablist', 'aria-label': 'Sport' },
+    SPORTS.map(([v, l]) => h(`button.${v}`, {
+      role: 'tab', 'data-sport': v, title: v === 'all' ? 'All sports' : SPORT_NAMES[v],
+      onclick: () => { pick = v; try { localStorage.setItem('live-sport', v); } catch { /* fine */ } renderFilter(); if (lastData) render(lastData); },
+    }, v === 'all' ? l : Views.sportBadge(v))));
+  const renderFilter = () => filterBar.querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.sport === pick);
+    b.setAttribute('aria-selected', String(b.dataset.sport === pick));
+  });
   renderFilter();
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading the F1, MotoGP and UFC calendars…'));
   root.replaceChildren(h('div.page', {},

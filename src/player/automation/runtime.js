@@ -52,15 +52,10 @@ module.exports = function unionRuntime(params, recipe) {
   // ---------- overlay ----------
   function overlay() {
     if (!document.body) return;
-    if (!document.getElementById('__union_close')) {
+    if (!document.getElementById('__union_style')) {
       const style = document.createElement('style');
       style.id = '__union_style';
       style.textContent = `
-        #__union_close{position:fixed;top:18px;left:18px;z-index:2147483647;width:38px;height:38px;border-radius:50%;
-          border:0;background:rgba(30,30,32,.72);color:#fff;font:600 20px/38px -apple-system,system-ui;cursor:pointer;
-          backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 4px 18px rgba(0,0,0,.35);transition:opacity .4s}
-        #__union_close:hover{background:rgba(60,60,64,.9)}
-        #__union_close.__idle{opacity:0}
         #__union_veil{position:fixed;inset:0;z-index:2147483646;background:#000;display:flex;flex-direction:column;align-items:center;pointer-events:none;
           justify-content:center;gap:18px;color:#f5f5f7;font:500 17px -apple-system,system-ui;transition:opacity .5s}
         #__union_veil.__gone{opacity:0;pointer-events:none}
@@ -72,13 +67,10 @@ module.exports = function unionRuntime(params, recipe) {
         #__union_cancel:active{transform:scale(.97)}
         @keyframes __uspin{to{transform:rotate(360deg)}}`;
       document.documentElement.appendChild(style);
-      const btn = document.createElement('button');
-      btn.id = '__union_close'; btn.textContent = '✕'; btn.title = 'Back to Union (Esc)';
-      btn.addEventListener('click', e => { e.stopPropagation(); report('close'); }, true);
-      document.body.appendChild(btn);
-      let idle;
-      const wake = () => { btn.classList.remove('__idle'); clearTimeout(idle); idle = setTimeout(() => btn.classList.add('__idle'), 2500); };
-      document.addEventListener('mousemove', wake, true); wake();
+      // The ✕ itself is drawn by the app over the page (so it works even mid-load); here we only
+      // tell it the mouse moved, so it shows up again.
+      let lastWake = 0;
+      document.addEventListener('mousemove', () => { const now = Date.now(); if (now - lastWake > 700) { lastWake = now; report('wake'); } }, true);
     }
     if (params.mode !== 'login' && !state.veilDone && !document.getElementById('__union_veil')) {
       const veil = document.createElement('div');

@@ -42,7 +42,7 @@ contextBridge.exposeInMainWorld('union', {
   },
   live: { list: () => call('live:list'), watch: sport => call('live:watch', sport), unwatch: () => call('live:unwatch'), onTiming: fn => on('live:timing', fn) },
   play: { order: () => call('play:order'), cancel: () => call('play:cancel'), title: req => call('play:title', req), live: ev => call('play:live', ev), close: () => call('player:close'), onEvent: fn => on('player:event', fn) },
-  services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status') },
+  services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status'), refresh: keys => call('services:refresh', keys), onChanged: fn => on('services:changed', fn) },
   history: {
     list: () => call('history:list'),
     remove: (type, id) => call('history:remove', type, id),

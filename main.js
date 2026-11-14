@@ -103,6 +103,8 @@ player.setEventHandler(evt => {
   if (evt.type === 'closed') {
     vpn.endAutoSession().catch(() => {}); // Automatic mode turned the VPN on for this show → off again
     if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
+    // Just closed a "Log in" window: look again so Settings shows the new sign-in state.
+    if (evt.mode === 'login' && evt.service) auth.refresh(evt.service).then(() => send('services:changed')).catch(() => {});
   }
 });
 
@@ -236,6 +238,12 @@ handle('services:signOutAll', async () => {
   return true;
 });
 handle('services:status', () => auth.statusAll(providers.PROVIDERS.map(p => p.key)));
+// Settings → Services → Refresh: check each turned-on service again now (one at a time).
+handle('services:refresh', async keys => {
+  const list = (Array.isArray(keys) && keys.length ? keys : settings.get().myServices).filter(k => providers.byKey[k]);
+  for (const k of list) await auth.refresh(k).catch(() => {});
+  return auth.statusAll(providers.PROVIDERS.map(p => p.key));
+});
 handle('player:close', () => player.close());
 // Every card looks the same ("S1 E2 · Half Loop"): fill in missing artwork and missing or junk
 // episode names (page-title scraps like "on JioHotstar") from TMDB, and remember them.
