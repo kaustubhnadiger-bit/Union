@@ -25,7 +25,14 @@ async function playLive(ev) {
   try {
     const r = await union.play.live(ev);
     if (r.ok) U.toast(`Opening ${C.provider(r.service)?.name || r.service}… Press Esc to come back.`);
-    else if (r.reason === 'no-stream') U.toast(`No stream for ${ev.title} in ${U.countryName(U.state.region?.country || 'IN')}.`, { error: true });
+    else if (r.reason === 'signin') {
+      const name = C.provider(r.service)?.name || r.service;
+      U.modal({
+        title: `Sign in to ${name} first`,
+        body: `You're not signed in to ${name} inside Union, so this would just land on a login page. Log in once and it's remembered.`,
+        actions: [{ label: 'Cancel' }, { label: `Log in to ${name}`, primary: true, onClick: () => union.services.login(r.service) }],
+      });
+    } else if (r.reason === 'no-stream') U.toast(`No stream for ${ev.title} in ${U.countryName(U.state.region?.country || 'IN')}.`, { error: true });
     else U.toast(`${C.provider(r.service)?.name || r.service} isn't in your services.`, { error: true });
   } catch (e) { U.toast(e.message, { error: true }); }
 }

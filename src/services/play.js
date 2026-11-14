@@ -28,7 +28,8 @@ function playOrder() {
 
 // `region` (optional): judge availability for this country — used right after the VPN connects,
 // before the IP-country check has caught up.
-async function resolve({ type, id, title, season, episode, service, region: regionOverride }) {
+// onChecking(key): called when we have to look at a service's page to see if you're signed in.
+async function resolve({ type, id, title, season, episode, service, region: regionOverride }, { onChecking } = {}) {
   const s = settings.get();
   const avail = await region.forTitle(type, id, regionOverride ? { region: regionOverride } : undefined);
   const here = avail.region;
@@ -41,6 +42,16 @@ async function resolve({ type, id, title, season, episode, service, region: regi
   // Never open a service we know you're signed out of: prefer signed-in, then "don't know yet".
   const signin = {};
   for (const k of candidates) signin[k] = await auth.isSignedIn(k);
+  // None known to be signed in: check now (the one you picked first, then your Play order), so Play
+  // never opens a service just to land on its login page. Stops at the first signed-in one.
+  if (!candidates.some(k => signin[k] === true)) {
+    for (const k of (service ? [service] : candidates)) {
+      if (signin[k] !== null) continue;
+      onChecking?.(k);
+      signin[k] = await auth.refresh(k);
+      if (signin[k] === true) break;
+    }
+  }
   const usable = candidates.filter(k => signin[k] !== false);
   if (service && signin[service] === false) {
     return { ok: false, reason: 'signin', region: here, services: [service], alternatives: usable };
