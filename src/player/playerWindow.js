@@ -1,6 +1,6 @@
 // Player window: loads the service's OFFICIAL page in a persistent session (logins are kept),
-// fullscreen, with our recipe injected. Closing it (✕, Esc, Cmd+W) brings you back to Union, always:
-// the ✕ is drawn by the app (not the page), so it works mid-load, and a page can't refuse to close.
+// fullscreen, with our recipe injected. Closing it (Cancel, ✕, Esc, Cmd+W) brings you back to Union,
+// always: those buttons are drawn by the app (not the page), and a page can't refuse to close.
 // Playback uses castLabs' Widevine CDM only — we never touch or extract DRM.
 const { BrowserWindow, WebContentsView } = require('electron');
 const { byKey } = require('../services/providers');
@@ -17,6 +17,7 @@ const RECIPES = {
 
 let player = null;
 let current = null;
+let chrome = null; // the app's own layer over the page (Cancel screen / ✕ button)
 let onEvent = () => {};
 
 function setEventHandler(fn) { onEvent = fn; }
@@ -51,45 +52,88 @@ function close() {
   setTimeout(kill, 2500); // still open (page blocked it, or it hung): force it
 }
 
-// The ✕ button: a tiny view the app owns, layered over the page. Shown while a page loads and
-// whenever the mouse moves (the page script reports that), hidden after a few idle seconds.
-const CLOSE_HTML = `<!doctype html><meta charset="utf-8"><style>
-html,body{margin:0;background:transparent;overflow:hidden}
-button{all:unset;box-sizing:border-box;display:grid;place-items:center;width:38px;height:38px;margin:4px;border-radius:50%;
-background:rgba(30,30,32,.78);color:#fff;font:600 19px/1 -apple-system,system-ui,"Segoe UI",sans-serif;cursor:pointer;
-box-shadow:0 2px 10px rgba(0,0,0,.4);transition:opacity .35s,background .15s,transform .15s}
-button:hover{background:rgba(70,70,74,.95);transform:scale(1.06)}button:active{transform:scale(.94)}
-body.idle button{opacity:0}
-</style><body><button title="Back to Union (Esc)" aria-label="Close">✕</button><script>
-let t, pinned = false;
-const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); if (!pinned) t = setTimeout(() => document.body.classList.add('idle'), 2500); };
-window.pin = on => { pinned = on; wake(); };
+// The app's own layer over the streaming page (a WebContentsView, so the page can't break it):
+// - while a title is starting: a full black "Starting…" screen whose ONLY button is Cancel;
+// - once the video plays (or the page needs you: sign-in, profile, an error): just the ✕ top-left,
+//   which fades after a few idle seconds and comes back when the mouse moves.
+const CHROME_HTML = `<!doctype html><meta charset="utf-8"><style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,system-ui,"Segoe UI",sans-serif;-webkit-user-select:none;user-select:none}
+body{background:transparent}
+body.loading{background:#000}
+#close{all:unset;box-sizing:border-box;position:fixed;top:4px;left:4px;display:grid;place-items:center;width:38px;height:38px;border-radius:50%;
+background:rgba(30,30,32,.78);color:#fff;font:600 19px/1 inherit;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.4);transition:opacity .35s,background .15s,transform .15s}
+#close:hover{background:rgba(70,70,74,.95);transform:scale(1.06)}#close:active{transform:scale(.94)}
+body.idle #close{opacity:0}
+#veil{display:none;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:18px;color:#f5f5f7;font-size:17px;font-weight:500;text-align:center;padding:0 40px}
+body.loading #veil{display:flex}body.loading #close{display:none}
+.spin{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.18);border-top-color:#fff;animation:spin 1s linear infinite}
+small{color:#a1a1a6;font-size:13px}
+#cancel{all:unset;margin-top:8px;height:40px;padding:0 28px;border-radius:999px;background:#fff;color:#000;font:600 15px inherit;cursor:pointer;transition:transform .15s}
+#cancel:hover{transform:scale(1.04)}#cancel:active{transform:scale(.97)}#cancel:focus-visible{outline:3px solid #ffb800;outline-offset:3px}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style><body><button id="close" title="Back to Union (Esc)" aria-label="Close">✕</button>
+<div id="veil" role="dialog" aria-live="polite"><div class="spin"></div><div id="what"></div><small id="sub"></small><button id="cancel">Cancel</button></div><script>
+let t;
+const wake = () => { document.body.classList.remove('idle'); clearTimeout(t); t = setTimeout(() => document.body.classList.add('idle'), 2500); };
 window.wake = wake;
-document.querySelector('button').addEventListener('click', () => console.log('__UNION_CLOSE__'));
+window.loading = (what, sub) => { document.getElementById('what').textContent = what; document.getElementById('sub').textContent = sub || ''; document.body.className = 'loading'; document.getElementById('cancel').focus(); };
+window.button = () => { document.body.className = ''; wake(); };
+document.getElementById('close').addEventListener('click', () => console.log('__UNION_CLOSE__'));
+document.getElementById('cancel').addEventListener('click', () => console.log('__UNION_CANCEL__'));
 document.addEventListener('mousemove', wake);
 wake();
 </script>`;
 
-function addCloseButton(win) {
+function addChrome(win) {
   const view = new WebContentsView({ webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
   view.setBackgroundColor('#00000000');
   win.contentView.addChildView(view);
+  let mode = 'button';
+  let poll = null;
   const place = () => {
     if (win.isDestroyed()) return;
+    if (mode === 'loading') { const [w, h] = win.getContentSize(); return view.setBounds({ x: 0, y: 0, width: w, height: h }); }
     // Windowed on macOS: sit to the right of the red/yellow/green buttons instead of on top of them.
     const left = process.platform === 'darwin' && !win.isFullScreen() ? 78 : 14;
     view.setBounds({ x: left, y: 14, width: 46, height: 46 });
   };
-  place();
   for (const e of ['enter-full-screen', 'leave-full-screen', 'resize']) win.on(e, place);
-  view.webContents.on('console-message', (event, _l, legacy) => { if ((event?.message ?? legacy) === '__UNION_CLOSE__') close(); });
+  view.webContents.on('console-message', (event, _l, legacy) => {
+    const m = event?.message ?? legacy;
+    if (m === '__UNION_CLOSE__') close();
+    if (m === '__UNION_CANCEL__') { onEvent({ type: 'cancel', service: current?.service, title: current?.title }); close(); }
+  });
   view.webContents.on('before-input-event', (event, input) => {
     if (input.type === 'keyDown' && (input.key === 'Escape' || (input.meta && input.key.toLowerCase() === 'w'))) { event.preventDefault(); close(); }
   });
-  view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(CLOSE_HTML)}`);
-  const run = js => { if (!view.webContents.isDestroyed()) view.webContents.executeJavaScript(js).catch(() => {}); };
-  win.on('closed', () => { if (!view.webContents.isDestroyed()) view.webContents.close(); });
-  return { pin: on => run(`window.pin && pin(${on})`), wake: () => run('window.wake && wake()') };
+  const ready = new Promise(r => view.webContents.once('did-finish-load', r));
+  view.webContents.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(CHROME_HTML)}`);
+  const run = js => ready.then(() => { if (!view.webContents.isDestroyed()) return view.webContents.executeJavaScript(js); }).catch(() => {});
+  const stopPoll = () => { clearInterval(poll); poll = null; };
+  const toButton = () => { if (mode === 'button') return; mode = 'button'; stopPoll(); place(); run('button()'); };
+  win.on('closed', () => { stopPoll(); if (!view.webContents.isDestroyed()) view.webContents.close(); });
+  place();
+  return {
+    toButton,
+    wake: () => { if (mode === 'button') run('wake()'); },
+    // Starting a title: cover the page until it plays. Besides the page script's own reports, look
+    // at the page every second (works even when a site silences its console, like SonyLIV does).
+    loading(what, sub) {
+      mode = 'loading'; place(); run(`loading(${JSON.stringify(what)}, ${JSON.stringify(sub)})`);
+      stopPoll();
+      const started = Date.now();
+      poll = setInterval(async () => {
+        if (win.isDestroyed()) return stopPoll();
+        if (Date.now() - started > 45000) return toButton(); // never stuck behind it
+        const st = await win.webContents.executeJavaScript(`(() => {
+          const u = window.__union;
+          const playing = [...document.querySelectorAll('video')].some(v => !v.paused && v.currentTime > 0.5 && v.readyState >= 2);
+          return { lifted: Boolean(u && u.veilDone), playing };
+        })()`, true).catch(() => null);
+        if (st && (st.lifted || st.playing)) toButton();
+      }, 1000);
+    },
+  };
 }
 
 // opts: { service, url, title, season, episode, needsEpisodePick, profile, autoSkip, mode: 'play'|'login'|'live', titleId }
@@ -109,9 +153,7 @@ function open(opts) {
       },
     });
     const wc = player.webContents;
-    const closeBtn = addCloseButton(player);
-    wc.on('did-start-loading', () => closeBtn.pin(true));
-    wc.on('did-stop-loading', () => closeBtn.pin(false));
+    chrome = addChrome(player);
     // A page asking "Leave site?" on close: ignore it and close anyway.
     wc.on('will-prevent-unload', event => event.preventDefault());
 
@@ -125,7 +167,9 @@ function open(opts) {
       if (typeof message !== 'string' || !message.startsWith('__UNION__')) return;
       let msg; try { msg = JSON.parse(message.slice(9)); } catch { return; }
       if (msg.type === 'close') return close();
-      if (msg.type === 'wake') return closeBtn.wake();
+      if (msg.type === 'wake') return chrome?.wake();
+      // The page script lifted its cover (video playing, or it needs you): swap Cancel for the ✕.
+      if (['veil', 'playing', 'login', 'profile-needed', 'error', 'timeout'].includes(msg.type)) chrome?.toButton();
       if (msg.type === 'tap') return realClick(wc, msg.x, msg.y);
       if (msg.type === 'hover') return wc.isDestroyed() || wc.sendInputEvent({ type: 'mouseMove', x: msg.x, y: msg.y }); // reveals player controls
       if (msg.type === 'login' && player && !player.isDestroyed() && player.isFullScreen()) player.setFullScreen(false);
@@ -150,13 +194,13 @@ function open(opts) {
     });
 
     wc.on('did-fail-load', (_e, code, desc, url, isMainFrame) => {
-      if (isMainFrame && code !== -3) onEvent({ type: 'error', kind: 'network', detail: `${desc} (${code})`, url, service: current?.service });
+      if (isMainFrame && code !== -3) { chrome?.toButton(); onEvent({ type: 'error', kind: 'network', detail: `${desc} (${code})`, url, service: current?.service }); }
     });
     wc.on('render-process-gone', (_e, details) => onEvent({ type: 'error', kind: 'crash', detail: details.reason, service: current?.service }));
 
     player.on('closed', () => {
       const last = current;
-      player = null; current = null;
+      player = null; current = null; chrome = null;
       onEvent({ type: 'closed', service: last?.service, title: last?.title, mode: last?.mode });
     });
     player.once('ready-to-show', () => {
@@ -168,6 +212,12 @@ function open(opts) {
     if (opts.mode !== 'login' && !player.isFullScreen()) player.setFullScreen(true);
   }
 
+  // Starting something to watch: Union's own "Starting…" screen (Cancel only) until it plays.
+  if (opts.mode === 'login') chrome.toButton();
+  else {
+    const ep = opts.season ? ` · S${opts.season} E${opts.episode}` : '';
+    chrome.loading(`Starting ${opts.title || 'playback'}${ep}…`, `${current.serviceName}${opts.vpnCountry ? ` · via NordVPN (${opts.vpnCountry})` : ''}`);
+  }
   player.loadURL(opts.url);
   return true;
 }
