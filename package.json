@@ -5,7 +5,7 @@
   "description": "One Apple-TV-style app for all your streaming services: search, where-to-watch by country, VPN awareness, zero-click Play, and Live sports.",
   "main": "main.js",
   "private": true,
-  "license": "MIT",
+  "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
     "dist": "node scripts/bundle-tmdb-key.js && electron-builder --mac --dir --arm64",
