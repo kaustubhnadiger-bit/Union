@@ -117,7 +117,7 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 - Phase 3: NSIS installer (x64, per-user, shortcuts, `build/icon.ico`), Windows VMP signing in `afterSign`.
 - GitHub Actions build: green. Union starts on Windows, shows first-run setup, no JS errors. Installer downloadable from the run's artifacts.
 
-**TV mode (1.0.3, from `main`):** Settings → Appearance → TV mode = full screen, zoom sized to the screen, arrow keys/Enter/Esc (`src/renderer/js/tv.js`, `applyTvMode` in `main.js`). Tested on the Mac only. On the PC, check: the Windows ☐ ✕ buttons in full screen (the top bar keeps its 150 px on the right; drop it under `body.win.tv` if the buttons hide in full screen), and the zoom on a TV at 100%/150% scaling.
+**TV mode (1.0.3, from `main`):** Settings → Appearance → TV mode = full screen, zoom sized to the screen, arrow keys/Enter/Esc (`src/renderer/js/tv.js`, `applyTvMode` in `main.js`). Tested on the Mac only. The Windows CI smoke test checks it (1.0.4): full screen, focus ring, arrows along the tabs, Enter opens the tab: passed. The ☐ ✕ buttons stay visible in full screen (`windowControlsOverlay.visible`), so the top bar keeps its 150 px on the right. Still to check on the PC: the zoom on a real TV at 100%/150% scaling.
 
 **Not verified yet (needs this PC):** the Proton VPN install path on Windows (`platform.otherVpnApps`, a guess) and that "Your VPN app" mode notices a Proton connection on Windows, Netflix/Prime playback (CI builds aren't VMP-signed until secrets exist), logins and profile picking, the VPN, Apple TV in the browser, the uninstaller, clicks at 125%/150% display scaling, whether the welcome-screen service logos load (they hadn't in the CI screenshot).
 
@@ -126,7 +126,7 @@ Only titles one of *your* services can play appear (search, browse, rows). A ser
 2. Work through the **test matrix in windows-port-plan.md §5**; fix issues as small commits on `windows`.
 3. Research items: Apple's Windows TV app link scheme (read its `AppxManifest.xml` protocols; if usable, use it in `platform.appleTvLink`); confirm the NordVPN install path; display scaling.
 4. Optional GitHub secrets for signed CI builds (owner adds them; GitHub → repo → Settings → Secrets and variables → Actions): `EVS_ACCOUNT_NAME`, `EVS_PASSWD`, and `TMDB_READ_ACCESS_TOKEN`.
-5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.3), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
+5. Release 1.1.0 (plan §Phase 5): bump version (currently 1.0.4), build both installers, merge to `main` with the owner's OK, tag, keyless installers on the release.
 
 ## 8. Gotchas we already hit (don't rediscover them)
 
