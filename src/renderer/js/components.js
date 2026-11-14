@@ -134,6 +134,8 @@ window.C = (() => {
     const info = h('div.hero-info');
     const dots = h('div.hero-dots', {}, items.map((_, idx) => h(`button${idx === 0 ? '.on' : ''}`, { onclick: () => go(idx, true) })));
     function renderInfo(it) {
+      // The slides change by themselves: keep the arrow-key focus (TV mode) on the same button.
+      const had = [...info.querySelectorAll('button')].indexOf(document.activeElement);
       info.replaceChildren(
         h('div.hero-kicker', {}, it.type === 'tv' ? 'Featured Series' : 'Featured Film'),
         h('h1.hero-title', {}, it.title),
@@ -142,6 +144,7 @@ window.C = (() => {
         h('div.actions', {},
           h('button.btn.btn-primary', { onclick: () => playTitle(it) }, '▶ Play'),
           h('button.btn.btn-glass', { onclick: () => location.hash = `#/title/${it.type}/${it.id}` }, 'ⓘ More Info')));
+      if (had >= 0) info.querySelectorAll('button')[had]?.focus({ preventScroll: true });
     }
     function go(idx, user) {
       slides[i].classList.remove('on'); dots.children[i].classList.remove('on');

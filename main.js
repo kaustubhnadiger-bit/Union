@@ -1,7 +1,7 @@
 // Union — Electron main process.
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
-const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme } = require('electron');
+const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -55,6 +55,7 @@ function createMainWindow() {
   });
   mainWindow.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html'));
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.webContents.on('did-finish-load', () => applyTvMode(settings.get().tvMode));
   mainWindow.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   // Surface UI warnings/errors in the terminal (handy when running `npm start`).
   mainWindow.webContents.on('console-message', (event, level, legacyMessage, line, source) => {
@@ -62,6 +63,15 @@ function createMainWindow() {
     if (lvl === 'warning' || lvl === 'error' || lvl >= 2) console.log(`[ui:${lvl}] ${event?.message ?? legacyMessage} (${(event?.sourceId ?? source ?? '').split('/').pop()}:${event?.lineNumber ?? line})`);
   });
   mainWindow.on('closed', () => { mainWindow = null; });
+}
+
+// TV mode (Settings → Appearance): full screen and everything bigger, sized to the screen
+// (a 1080p TV → 1.5×). The arrow-key moving is in the UI (src/renderer/js/tv.js).
+function applyTvMode(on) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const { width } = screen.getDisplayMatching(mainWindow.getBounds()).workAreaSize;
+  mainWindow.webContents.setZoomFactor(on ? Math.min(2, Math.max(1.25, width / 1280)) : 1);
+  if (mainWindow.isFullScreen() !== Boolean(on)) mainWindow.setFullScreen(Boolean(on));
 }
 
 const send = (channel, payload) => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send(channel, payload);
@@ -110,6 +120,7 @@ handle('settings:set', async patch => {
   delete clean.nord; delete clean.vpnOn; // credentials and the switch have their own calls below
   settings.update(clean);
   if (clean.theme) nativeTheme.themeSource = clean.theme;
+  if (clean.tvMode !== undefined) applyTvMode(clean.tvMode);
   return settings.publicView();
 });
 handle('tmdb:test', () => tmdb.testConnection());

@@ -15,6 +15,7 @@ const DEFAULTS = {
   playOrderMode: 'recommended',
   playOrder: ['netflix', 'prime', 'hotstar', 'appletv', 'fancode'],
   theme: 'system', // 'light' | 'dark' | 'system'
+  tvMode: false, // full screen, bigger, arrow keys + Enter + Esc (for a computer plugged into a TV)
   // VPN (NordVPN, in-app). 'manual' = you flip the switch; 'auto' = Play turns it on (right
   // country), and it turns off when you cancel or leave the show.
   // Which VPN: 'app' = any VPN app on this computer (e.g. free Proton VPN); Union just notices the
