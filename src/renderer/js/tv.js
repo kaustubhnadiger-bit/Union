@@ -121,6 +121,15 @@ window.TV = (() => {
     }
   });
 
+  // On a TV a tile just opens its details page: Continue Watching tiles too, which would
+  // otherwise start playing (the ⓘ ✕ + buttons on tiles are hidden in TV mode, see app.css).
+  document.addEventListener('click', e => {
+    const tile = on() && e.target.closest('.card[data-details]');
+    if (!tile) return;
+    e.stopPropagation(); e.preventDefault();
+    location.hash = tile.dataset.details;
+  }, true);
+
   // A visible ring on whatever has focus (the mouse hover look doesn't help on a TV).
   document.addEventListener('focusin', e => {
     if (!on()) return;

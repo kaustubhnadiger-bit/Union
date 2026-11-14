@@ -552,7 +552,9 @@ body.tv .nav { padding-left: 22px; } /* full screen: no traffic lights to make r
 body.tv .tv-focus { outline: 3px solid var(--text); outline-offset: 3px; border-radius: 10px; }
 body.tv .card.tv-focus { outline: none; transform: scale(1.06); z-index: 2; }
 body.tv .card.tv-focus .card-img { box-shadow: 0 0 0 3px var(--text), var(--shadow); }
-body.tv .card.tv-focus .card-actions, body.tv .card.tv-focus .list-add { opacity: 1; }
+/* No small buttons on tiles: a tile just opens its details page (tv.js). */
+body.tv .card .card-actions, body.tv .card .list-add, body.tv .card .list-remove, body.tv .card .resume-icon { display: none; }
+body.tv .card:hover .card-title, body.tv .card.tv-focus .card-title { padding-right: 0; }
 body.tv .ep.tv-focus, body.tv .ep-still.tv-focus { outline-offset: 2px; }
 body.tv label.switch.tv-focus { border-radius: 16px; }
 body.tv .row-arrow { display: none; } /* the arrows on the keyboard scroll the rows */
