@@ -34,7 +34,10 @@
       <!-- Only shown while a VPN is on: it pops out of the VPN switch. -->
       <button class="region-pill" id="regionPill" title="Where the app thinks you are" aria-hidden="true">…</button>
     </div>
-    <button class="icon-btn" id="settingsBtn" title="Settings (press again to go back)">⚙︎</button>
+    <button class="icon-btn gear-btn" id="settingsBtn" title="Settings (press again to go back)" aria-label="Settings">
+      <!-- Drawn, not the ⚙︎ character: that glyph sits off-centre in its box. 8 teeth = a dashed ring. -->
+      <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" aria-hidden="true"><circle cx="12" cy="12" r="8.2" stroke-width="3.2" stroke-dasharray="3.22 3.22" transform="rotate(-11.25 12 12)"/><circle cx="12" cy="12" r="5.6" stroke-width="3"/></svg>
+    </button>
   </nav>
   <div class="vpn-pop hidden" id="vpnPop" role="dialog" aria-label="VPN"></div>
   <div class="connect-veil hidden" id="connectVeil"></div>
