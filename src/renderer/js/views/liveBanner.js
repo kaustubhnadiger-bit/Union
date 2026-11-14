@@ -1,5 +1,6 @@
-// Live banner on the Live tab: one slide per sport that's live (or ended within the last hour),
-// rotating like the Home carousel when there's more than one. Click a slide to start that stream.
+// Live banner on the Live tab: one slide per sport that's live, starting within 10 minutes (with a
+// countdown) or ended within the last hour, rotating like the Home carousel when there's more than
+// one. Click a slide to start that stream.
 // - F1 / MotoGP: the track, lap count, the top 10 (gaps, tyres, fastest laps, places gained), the
 //   track weather, and a bright strip along the bottom for flags.
 // - UFC: the fight that's on (or just ended, or next): both fighters, rank, weight class, round and
@@ -41,7 +42,8 @@ Views.liveBanner = function liveBanner() {
   // liveEvents: events live now or ended within the hour (from union.live.list()).
   function show(liveEvents) {
     events = {};
-    for (const ev of liveEvents) if (!events[ev.sport] || ev.status === 'live') events[ev.sport] = ev; // prefer the part that's on
+    const rank = e => ({ live: 0, upcoming: 1, ended: 2 }[e.status] ?? 3); // the part that's on, else the one about to start
+    for (const ev of liveEvents) if (!events[ev.sport] || rank(ev) < rank(events[ev.sport])) events[ev.sport] = ev;
     const next = ['f1', 'motogp', 'ufc'].filter(s => events[s]);
     if (next.join() !== order.join()) {
       for (const s of order) if (!next.includes(s)) { slides.get(s)?.el.remove(); slides.delete(s); union.live.unwatch(s).catch(() => {}); }
@@ -84,6 +86,7 @@ Views.liveBanner = function liveBanner() {
     });
     return {
       node,
+      event: () => ev,
       setEvent(e) {
         ev = e;
         const name = e?.watch?.[0] ? C.provider(e.watch[0].service)?.name || e.watch[0].service : null;
@@ -92,6 +95,17 @@ Views.liveBanner = function liveBanner() {
       },
     };
   }
+
+  // Starting within 10 minutes: "Starts in 8:42" (null once it's on).
+  const startsIn = ev => {
+    if (ev?.status !== 'upcoming') return null;
+    const s = Math.max(0, (new Date(ev.startUtc) - Date.now()) / 1000);
+    return s < 1 ? 'Starting…' : `Starts in ${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  };
+  // "START DELAYED · New start 15:32 track time" (the feed's own time, not converted).
+  const delayNote = d => h('span.lb-delay', {}, h('b', {}, d.kind === 'Suspended' ? 'SUSPENDED' : `${d.kind === 'Delayed' ? 'START ' : ''}${d.kind.toUpperCase()}`),
+    d.at ? h('em', {}, ` · ${d.kind === 'Suspended' ? 'resumes' : 'new start'} ${d.at} track time`) : null);
+  const soonBadge = badge => { badge.textContent = 'STARTING SOON'; badge.classList.add('soon'); badge.classList.remove('done'); };
 
   // "Updated 2s ago": shows it's live data, and warns if the feed goes quiet.
   function freshText(view) {
@@ -197,29 +211,55 @@ Views.liveBanner = function liveBanner() {
       else ui.track.replaceChildren();
     }
     function tick() {
+      const soon = startsIn(shell.event());
+      if (soon) { ui.fresh.textContent = ''; ui.lap.replaceChildren(view?.delay ? delayNote(view.delay) : h('span.lb-countdown', {}, soon.toUpperCase())); return; }
       const f = freshText(view);
       ui.fresh.textContent = f.text;
       ui.fresh.classList.toggle('stale', f.stale);
     }
+    // Before the start: the event's own name and session, the track and weather, a countdown;
+    // the timing table waits (the feed still has the previous session in it).
+    function soonView(ev) {
+      soonBadge(ui.badge);
+      ui.title.textContent = ev.title;
+      ui.session.textContent = [ev.session, ev.circuit].filter(Boolean).join(' · ');
+      if (view && !view.error) { trackArt(); ui.track.className = 'lb-track'; renderWeather(); }
+      ui.progress.classList.add('hidden');
+      if (!ui.table.querySelector('.lb-wait.soon')) { rowEls.clear(); ui.table.replaceChildren(h('div.lb-wait.soon', {}, `${ev.session} hasn’t started yet. Positions appear here once it does.`)); }
+      ui.flag.dataset.key = ''; ui.flag.replaceChildren();
+      tick();
+    }
     function update(v) {
       if (v) view = v;
+      const ev = shell.event();
+      if (ev?.status === 'upcoming') return soonView(ev);
+      ui.badge.classList.remove('soon');
       tick();
       if (!view || view.error) { ui.session.textContent = view?.error || ''; return; }
       const finished = view.status === 'finished';
-      ui.badge.textContent = finished ? 'ENDED' : 'LIVE';
+      ui.badge.textContent = finished ? 'ENDED' : view.delay ? view.delay.kind.toUpperCase() : 'LIVE';
       ui.badge.classList.toggle('done', finished);
+      ui.badge.classList.toggle('soon', !finished && Boolean(view.delay)); // amber for delays
       ui.title.textContent = view.title;
       ui.session.textContent = [view.session, view.circuit].filter(Boolean).join(' · ');
       trackArt();
       ui.track.className = `lb-track${view.flag ? ` flag-${view.flag.kind}` : ''}`;
-      const w = view.weather;
+      renderWeather();
+      updateRest();
+    }
+    function renderWeather() {
+      const w = view?.weather;
       ui.weather.replaceChildren(...(w ? [
         h('span', { title: 'Air temperature' }, h('i', {}, '🌡'), `${Math.round(w.air)}° air`),
         w.track != null && Number.isFinite(w.track) ? h('span', { title: 'Track temperature' }, h('i', {}, '🛣'), `${Math.round(w.track)}° track`) : null,
         h(`span${w.rain ? '.rain' : ''}`, {}, h('i', {}, w.rain ? '🌧' : '☀︎'), w.rain ? 'Rain' : 'Dry'),
         w.wind ? h('span', { title: 'Wind' }, h('i', {}, '💨'), `${w.wind} m/s`) : null,
       ].filter(Boolean) : []));
+    }
+    function updateRest() {
+      const finished = view.status === 'finished';
       ui.lap.replaceChildren(finished ? h('span', {}, 'FINISHED')
+        : view.delay ? delayNote(view.delay)
         : view.lap ? h('span', {}, 'LAP ', h('b', {}, String(view.lap.now ?? '–')), h('em', {}, ` / ${view.lap.total ?? '–'}`))
         : view.remaining ? h('span', {}, h('b', {}, view.remaining), h('em', {}, ' left'))
         : h('span', {}, view.status === 'waiting' ? 'STARTING SOON' : view.status === 'stopped' ? 'STOPPED' : ''));
@@ -237,7 +277,7 @@ Views.liveBanner = function liveBanner() {
           h('span.lb-flag-label', {}, BOARD[f.kind] ? h('i.lb-board', {}, BOARD[f.kind]) : null, f.text)) : '');
       }
     }
-    return { el: shell.node, setEvent: shell.setEvent, update, tick };
+    return { el: shell.node, setEvent: e => { shell.setEvent(e); update(); }, update, tick };
   }
 
   // ======================= UFC =======================
@@ -295,6 +335,10 @@ Views.liveBanner = function liveBanner() {
       const c = view?.featured?.status === 'live' ? view.featured.clock : null;
       const clockEl = ui.center.querySelector('.uf-clock');
       if (c && clockEl) clockEl.textContent = mmss(clockNow(c));
+      const soon = startsIn(shell.event());
+      const soonEl = ui.center.querySelector('.uf-upnext');
+      if (soonEl) soonEl.textContent = soon || 'Up next';
+      if (soon) { soonBadge(ui.badge); ui.fresh.textContent = ''; } else ui.badge.classList.remove('soon');
     }
     function update(v) {
       if (v) view = v;
@@ -307,7 +351,8 @@ Views.liveBanner = function liveBanner() {
       ui.badge.textContent = finished ? 'ENDED' : 'LIVE';
       ui.badge.classList.toggle('done', finished);
       if (!b) { ui.tagline.textContent = view.title; tick(); return; }
-      ui.tagline.textContent = (b.mainEvent ? 'The Main Event' : b.coMain ? 'Co-Main Event' : b.part).toUpperCase();
+      if (shell.event()?.status === 'upcoming') ui.center.dataset.key = ''; // keep the countdown fresh
+      ui.tagline.textContent = `${b.mainEvent ? 'The Main Event' : b.coMain ? 'Co-Main Event' : b.part}${view.notice ? ` · ${view.notice}` : ''}`.toUpperCase();
       const done = b.status === 'done';
       const weight = h('div.uf-weight', {}, `${b.weightClass}${b.title ? ' Title Fight' : ''}`.toUpperCase());
       const limits = h('div.uf-limits', {}, [b.lb ? `${b.lb} LB` : null, `${b.rounds} ROUNDS`].filter(Boolean).join('  /  '));
@@ -328,7 +373,7 @@ Views.liveBanner = function liveBanner() {
             h('div.uf-method', {}, b.result?.method || 'Final'),
             b.result?.detail ? h('div.uf-detail', {}, b.result.detail) : null,
             b.result?.round ? h('div.uf-detail', {}, `Round ${b.result.round}${b.result.time ? ` · ${b.result.time}` : ''}`) : null)
-          : h('div.uf-timer', {}, h('div.uf-upnext', {}, 'Up next')));
+          : h('div.uf-timer', {}, h('div.uf-upnext', {}, 'Up next'), b.notice || view.notice ? h('div.uf-paused', {}, b.notice || view.notice) : null));
       }
       ui.center.classList.toggle('paused', Boolean(c?.paused));
 
@@ -353,7 +398,7 @@ Views.liveBanner = function liveBanner() {
       ] : []));
       tick();
     }
-    return { el: shell.node, setEvent: shell.setEvent, update, tick };
+    return { el: shell.node, setEvent: e => { shell.setEvent(e); tick(); }, update, tick };
   }
 
   return { el, show };

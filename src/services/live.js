@@ -88,6 +88,9 @@ function motoPhoto(ev) {
   return bg ? { kind: 'photo', url: encodeURI(bg) } : null;
 }
 
+// "Delayed" / "Postponed" / "Cancelled" from a status word (MotoGP's calendar, ESPN's STATUS_* names).
+const noticeFrom = v => (/POSTPON/i.test(v || '') ? 'Postponed' : /CANCEL/i.test(v || '') ? 'Cancelled' : /DELAY/i.test(v || '') ? 'Delayed' : null);
+
 // MotoGP class sessions only (not Moto2/Moto3). The calendar gives start times; lengths are typical.
 const MOTOGP_MINUTES = { FP1: 45, FP2: 45, PR: 60, Q1: 15, Q2: 15, SPR: 30, WUP: 10, RAC: 45 };
 async function motogpEvents() {
@@ -105,6 +108,7 @@ async function motogpEvents() {
       const until = b.shortname === 'Q1' && q2 ? new Date(new Date(q2.date_start).getTime() + MOTOGP_MINUTES.Q2 * 60000) : new Date(start.getTime() + MOTOGP_MINUTES[b.shortname] * 60000);
       out.push({
         id: `motogp-${ev.id}-${b.shortname}`,
+        notice: noticeFrom(b.status) || noticeFrom(ev.status), // MotoGP marks delayed / postponed / cancelled sessions
         sport: 'motogp',
         sportName: 'MotoGP',
         title: ev.name.replace(/\s+$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/ Of /g, ' of '),
@@ -156,6 +160,7 @@ async function ufcEvents() {
         startUtc: new Date(start).toISOString(),
         endUtc: new Date(end).toISOString(),
         bouts: (ev.competitions || []).filter(c => c.date === start).length,
+        notice: noticeFrom(ev.status?.type?.name) || noticeFrom((ev.competitions || []).filter(c => c.date === start).map(c => c.status?.type?.name).find(n => noticeFrom(n))),
         art: fightArt((ev.competitions || []).filter(c => c.date === start).at(-1)),
         watch: [{ country: 'IN', service: 'sonyliv', url: byKey.sonyliv.ufcUrl }],
       });
@@ -179,12 +184,16 @@ async function list() {
   for (const e of f1) delete e.race;
   const events = [...f1, ...moto, ...ufc].filter(e => new Date(e.startUtc).getTime() < horizon).sort((a, b) => a.startUtc.localeCompare(b.startUtc)).map(e => {
     const s = new Date(e.startUtc), en = new Date(e.endUtc);
-    const status = now >= s && now <= en ? 'live' : now < s ? 'upcoming' : 'ended';
+    // A cancelled session never counts as live; it stays in the schedule, marked.
+    const status = e.notice === 'Cancelled' ? (now < s ? 'upcoming' : 'ended') : now >= s && now <= en ? 'live' : now < s ? 'upcoming' : 'ended';
     return { ...e, status, elapsedMin: status === 'live' ? Math.floor((now - s) / 60000) : null, startsInMs: status === 'upcoming' ? s - now : null };
   });
-  // Test hook (see liveTiming.js): pretend an F1 and a MotoGP session are live now.
+  // Test hook (see liveTiming.js): pretend an F1 and a MotoGP session are live now. With
+  // UNION_LIVE_SOON=1 they start in 5 minutes instead (to see the banner's countdown).
   if (process.env.UNION_LIVE_FIXTURE) {
-    const fake = (sport, sportName, title) => ({ id: `test-${sport}`, sport, sportName, title, session: 'Race', circuit: '', location: 'Test replay', startUtc: new Date(now - 600000).toISOString(), endUtc: new Date(+now + 3600000).toISOString(), watch: [], status: 'live', elapsedMin: 10 });
+    const soon = Boolean(process.env.UNION_LIVE_SOON);
+    const at = soon ? +now + 300000 : now - 600000;
+    const fake = (sport, sportName, title) => ({ id: `test-${sport}`, sport, sportName, title, session: 'Race', circuit: '', location: 'Test replay', startUtc: new Date(at).toISOString(), endUtc: new Date(at + 4200000).toISOString(), watch: [], status: soon ? 'upcoming' : 'live', elapsedMin: soon ? null : 10, startsInMs: soon ? at - now : null });
     events.unshift(fake('f1', 'Formula 1', 'F1 replay'), fake('motogp', 'MotoGP', 'MotoGP replay'));
     try { if (JSON.parse(require('fs').readFileSync(process.env.UNION_LIVE_FIXTURE, 'utf8')).ufc) events.unshift({ ...fake('ufc', 'UFC', 'UFC replay'), session: 'Main Card', watch: [{ country: 'IN', service: 'sonyliv', url: byKey.sonyliv.ufcUrl }] }); } catch { /* no UFC in this fixture */ }
   }
@@ -195,6 +204,8 @@ async function list() {
     recent: events.filter(e => e.status === 'ended').slice(-3).reverse(),
     // Ended in the last hour: the big banner stays up for these (final results, who won).
     justEnded: events.filter(e => e.status === 'ended' && now - new Date(e.endUtc) < 3600000),
+    // Starting within 10 minutes: the big banner comes up early, counting down.
+    startingSoon: events.filter(e => e.status === 'upcoming' && e.startsInMs <= 10 * 60000 && e.notice !== 'Cancelled'),
   };
 }
 
