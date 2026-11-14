@@ -36,6 +36,11 @@ const DEFAULTS = {
 let cache = null;
 const file = () => path.join(app.getPath('userData'), 'settings.json');
 
+// A NordVPN service login bundled into a friends test build (scripts/bundle-tmdb-key.js --friends).
+function bundledNord() {
+  try { const n = require('./bundled-key.json').nord; return n?.username && n?.password ? n : null; } catch { return null; }
+}
+
 // Where a missing TMDB token comes from: the key bundled into your own signed build
 // (scripts/bundle-tmdb-key.js), else the project's .env (development).
 function tokenFromEnvFile() {
@@ -61,6 +66,8 @@ function load() {
   delete cache.demoMode; // the demo clock was removed after the presentation
   // Installs from before the VPN choice existed that already use NordVPN keep it.
   if (saved.vpnProvider === undefined && saved.nord?.passwordEnc) cache.vpnProvider = 'nord';
+  // Friends test build: NordVPN comes built in, so it's on by default (Automatic).
+  if (bundledNord()) { if (saved.vpnProvider === undefined) cache.vpnProvider = 'nord'; if (saved.vpnMode === undefined) cache.vpnMode = 'auto'; }
   if (!cache.tmdbToken) {
     cache.tmdbToken = tokenFromEnvFile();
     if (cache.tmdbToken) save();
@@ -91,8 +98,8 @@ function publicView() {
     hasToken: Boolean(s.tmdbToken),
     tokenPreview: s.tmdbToken ? `${s.tmdbToken.slice(0, 6)}…${s.tmdbToken.slice(-4)}` : '',
     proxies: undefined, activeProxy: undefined, // old custom-proxy settings (replaced by NordVPN)
-    nord: { username: s.nord?.username || '', hasPassword: Boolean(s.nord?.passwordEnc) }, // never the password
+    nord: { username: s.nord?.username || '', hasPassword: Boolean(s.nord?.passwordEnc), builtIn: Boolean(bundledNord()) && !s.nord?.passwordEnc }, // never the password
   };
 }
 
-module.exports = { get, update, publicView, DEFAULTS };
+module.exports = { get, update, publicView, DEFAULTS, bundledNord };

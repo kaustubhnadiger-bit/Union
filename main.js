@@ -271,7 +271,7 @@ handle('history:list', () => historyWithArt());
 handle('history:remove', (type, id) => history.remove(type, id).filter(e => onlyEnabled(e.service)));
 handle('history:clear', () => history.clear());
 // First-run setup, cache and "Delete Union completely" (Settings → Data & privacy).
-handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDone === false, hasToken: Boolean(s.tmdbToken), packaged: app.isPackaged }; });
+handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDone === false, hasToken: Boolean(s.tmdbToken), vpnBuiltIn: Boolean(settings.bundledNord()), packaged: app.isPackaged }; });
 handle('app:cacheSize', () => appData.cacheSize());
 handle('app:clearCache', () => appData.clearCache([tmdb, ratings, justwatch, upcoming]));
 handle('app:uninstall', () => appData.uninstall({ vpn, auth, player }));

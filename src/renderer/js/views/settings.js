@@ -280,7 +280,7 @@ Views.settings = async function settingsView(root) {
           seg([['manual', 'Manual'], ['auto', 'Automatic']], s.vpnMode === 'auto' ? 'auto' : 'manual', async v => { await save({ vpnMode: v }); V.refresh(); toast(v === 'auto' ? 'Automatic VPN' : 'Manual VPN', { ms: 1800 }); })),
         row('VPN country', `Used by the switch (${vpnCountries.length || 'all'} NordVPN countries; NordVPN picks its least-busy server). Automatic mode picks the country per title.`, serverSelect)] : [])),
       s.vpnProvider === 'nord' ? card(
-        h('div.set-row.stacked', {},
+        s.nord?.builtIn ? h('div.set-row.stacked', {}, h('div.set-label', {}, 'NordVPN login', h('small', {}, 'Built into this test build: nothing to set up.'))) : h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
             h('small', {}, 'Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this Mac; the password is encrypted by the macOS Keychain.')),
           h('div.nord-form', {}, nordUser, nordPass,
