@@ -634,18 +634,28 @@ body.tv .row-arrow { display: none; } /* the arrows on the keyboard scroll the r
 .lb-tyre { width: 24px; height: 24px; border-radius: 50%; border: 3px solid; display: grid; place-items: center; font-size: 11px; font-weight: 800; background: #000; }
 .lb-tyre.none { border: 0; background: none; }
 .lb-wait { padding: 30px 0; color: var(--lb-dim); }
-/* The flag strip: nothing while green; otherwise it lights up the whole bottom edge. */
-.lb-flag { position: relative; overflow: hidden; padding: 14px 20px; text-align: center; font-size: 34px; font-weight: 900; letter-spacing: -.5px; animation: flag-in .45s var(--ease) both; }
-.lb-flag span { position: relative; display: inline-flex; align-items: center; gap: 14px; }
-.lb-flag i { font-style: normal; font-size: .75em; padding: 2px 10px; border-radius: 8px; background: rgba(0,0,0,.18); }
-.lb-flag::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(-45deg, rgba(255,255,255,.14) 0 18px, transparent 18px 36px); animation: flag-stripes 1.2s linear infinite; }
-.lb-flag.yellow { background: #ffd60a; color: #000; }
-.lb-flag.red { background: #ff3b30; color: #fff; }
-.lb-flag.sc, .lb-flag.vsc { background: #ff9f0a; color: #000; }
-.lb-flag.chequered { background: repeating-conic-gradient(#fff 0 25%, #111 0 50%) 0 0 / 28px 28px; }
-.lb-flag.chequered::after { display: none; }
-.lb-flag.chequered span { padding: 2px 22px; border-radius: 10px; background: #111; color: #fff; }
-.lb-flag.chequered i { background: none; }
+/* The flag strip: nothing while green; otherwise a waving flag across the whole bottom edge. */
+.lb-flag { position: relative; height: 104px; overflow: hidden; display: grid; place-items: center; animation: flag-in .45s var(--ease) both; background: #111; }
+.lb-cloth { position: absolute; inset: -14px 0; display: flex; }
+.lb-cloth.chequered span { flex: 0 0 28px; height: 100%; animation: cloth-wave 2.2s ease-in-out infinite;
+  background: repeating-conic-gradient(#141414 0 25%, #f4f4f4 0 50%) 0 0 / 56px 56px; }
+/* Each column bobs up and down and catches the light; the delays make the wave travel along. */
+@keyframes cloth-wave {
+  0%, 100% { transform: translateY(-9px) skewY(-4deg); filter: brightness(.72); }
+  50% { transform: translateY(9px) skewY(4deg); filter: brightness(1.12); }
+}
+.lb-cloth.solid { inset: 0; gap: 18px; background: #111; }
+.lb-cloth.solid i { position: relative; flex: 1; overflow: hidden; background: #ffd400; }
+.lb-cloth.red i { background: #ff2a1f; }
+/* Soft folds of light and shade moving across the cloth. */
+.lb-cloth.solid i::after { content: ""; position: absolute; inset: 0; mix-blend-mode: soft-light; background-size: 640px 100%;
+  background-image: linear-gradient(100deg, rgba(0,0,0,.6) 0%, rgba(255,255,255,.65) 25%, rgba(0,0,0,.45) 52%, rgba(255,255,255,.5) 76%, rgba(0,0,0,.6) 100%);
+  animation: cloth-folds 2.4s linear infinite; }
+@keyframes cloth-folds { from { background-position: 0 0; } to { background-position: 640px 0; } }
+.lb-flag-label { position: relative; display: inline-flex; align-items: center; gap: 14px; padding: 8px 24px; border-radius: 14px;
+  background: rgba(10,10,12,.78); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #fff; font-size: 32px; font-weight: 900; letter-spacing: -.5px; box-shadow: 0 6px 24px rgba(0,0,0,.4); }
+.lb-flag.yellow .lb-flag-label, .lb-flag.sc .lb-flag-label, .lb-flag.vsc .lb-flag-label { color: #ffd60a; }
+.lb-flag.red .lb-flag-label { color: #ff6259; }
+.lb-board { font-style: normal; padding: 1px 12px; border-radius: 6px; background: #000; color: #fff; border: 3px solid #fff; font-size: 24px; letter-spacing: 1px; } /* the marshals' SC board */
 @keyframes flag-in { from { transform: translateY(100%); } to { transform: none; } }
-@keyframes flag-stripes { from { background-position: 0 0; } to { background-position: 51px 0; } }
 @media (max-width: 1100px) { .lb-main { grid-template-columns: 1fr; } .lb-track { max-height: 200px; } }

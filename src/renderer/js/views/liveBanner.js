@@ -5,7 +5,18 @@
 Views.liveBanner = function liveBanner() {
   const { h } = U;
   const TYRES = { SOFT: ['S', '#ff3b30'], MEDIUM: ['M', '#ffd60a'], HARD: ['H', '#f2f2f2'], INTERMEDIATE: ['I', '#30d158'], WET: ['W', '#0a84ff'] };
-  const FLAG_ICON = { yellow: '⚠', red: '⛔', sc: 'SC', vsc: 'VSC', chequered: '🏁' };
+  // Flag strip: a waving flag and a label. Chequered: thin columns of squares that rise and fall one
+  // after another (a travelling wave) and catch the light, so it ripples like cloth. Plain flags:
+  // folds of light and shade sliding across. Double yellow = two flags; safety car = yellow with
+  // the marshals' SC / VSC board. See .lb-cloth in app.css.
+  const BOARD = { sc: 'SC', vsc: 'VSC' };
+  const COLUMNS = 90;
+  function waveFlag(art) {
+    if (art !== 'chequered') return h(`div.lb-cloth.solid.${art}`, {}, art === 'double' ? [h('i'), h('i')] : h('i'));
+    return h('div.lb-cloth.chequered', {}, Array.from({ length: COLUMNS }, (_, i) => h('span', {
+      style: { animationDelay: `${(-i * 0.07).toFixed(2)}s`, backgroundPositionX: `${-i * 28}px` },
+    })));
+  }
   const el = h('section.live-banner.hidden');
   let sports = [];   // sports live right now, e.g. ['f1', 'motogp']
   let sport = null;  // the one shown
@@ -174,7 +185,10 @@ Views.liveBanner = function liveBanner() {
     const f = view.flag, key = f ? `${f.kind}|${f.text}` : '';
     if (ui.flag.dataset.key !== key) {
       ui.flag.dataset.key = key;
-      ui.flag.replaceChildren(f ? h(`div.lb-flag.${f.kind}`, { role: 'status' }, h('span', {}, h('i', {}, FLAG_ICON[f.kind] || '⚑'), f.text)) : '');
+      const art = f?.double ? 'double' : f?.kind === 'red' || f?.kind === 'chequered' ? f.kind : 'yellow';
+      ui.flag.replaceChildren(f ? h(`div.lb-flag.${f.kind}`, { role: 'status' },
+        waveFlag(art),
+        h('span.lb-flag-label', {}, BOARD[f.kind] ? h('i.lb-board', {}, BOARD[f.kind]) : null, f.text)) : '');
     }
   }
 

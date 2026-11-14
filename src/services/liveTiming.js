@@ -131,13 +131,15 @@ function f1View(st) {
     status: finished ? 'finished' : status === 'Started' ? 'running' : status === 'Aborted' ? 'stopped' : 'waiting',
     lap: st.LapCount ? { now: st.LapCount.CurrentLap, total: st.LapCount.TotalLaps } : null,
     remaining: !st.LapCount && st.ExtrapolatedClock?.Remaining ? st.ExtrapolatedClock.Remaining.replace(/^00:/, '') : null,
-    flag: flagKind ? { kind: flagKind, text: flagText(flagKind, msg) } : null,
+    // Double yellow = race control's latest yellow is DOUBLE YELLOW (F1's track status says only "yellow").
+    flag: flagKind ? { kind: flagKind, double: flagKind === 'yellow' && /DOUBLE/.test(msg?.Flag || ''), text: flagText(flagKind, msg) } : null,
     weather: w.AirTemp ? { air: Number(w.AirTemp), track: Number(w.TrackTemp), rain: w.Rainfall === '1' || Number(w.Rainfall) > 0, wind: Number(w.WindSpeed) } : null,
     rows,
   };
 }
 function flagText(kind, msg) {
-  const base = { yellow: 'Yellow Flag', red: 'Red Flag', sc: 'Safety Car', vsc: 'Virtual Safety Car', chequered: 'Chequered Flag' }[kind];
+  const base = kind === 'yellow' && /DOUBLE/.test(msg?.Flag || '') ? 'Double Yellow'
+    : { yellow: 'Yellow Flag', red: 'Red Flag', sc: 'Safety Car', vsc: 'Virtual Safety Car', chequered: 'Chequered Flag' }[kind];
   // e.g. "YELLOW IN TRACK SECTOR 7" → "Yellow Flag · Sector 7"
   const sector = kind === 'yellow' && /SECTOR (\d+)/i.exec(msg?.Message || '')?.[1];
   return sector ? `${base} · Sector ${sector}` : base;
@@ -159,12 +161,18 @@ function f1Live() {
   const fixture = process.env.UNION_LIVE_FIXTURE && JSON.parse(fs.readFileSync(process.env.UNION_LIVE_FIXTURE, 'utf8')).f1;
   if (fixture) {
     state = merge({}, fixture);
-    const cycle = ['1', '2', '4', '6', '5', '1'];
+    const cycle = ['1', '2', '2d', '4', '6', '5', 'chq'];
     let i = 0;
     state.SessionStatus = { Status: 'Started' };
     state.RaceControlMessages = { Messages: [] }; // a finished race's last message is the chequered flag
     emit();
-    const t = setInterval(() => { state.TrackStatus = { Status: cycle[i++ % cycle.length] }; emit(); }, 6000);
+    const t = setInterval(() => {
+      const step = cycle[i++ % cycle.length];
+      state.SessionStatus = { Status: step === 'chq' ? 'Finished' : 'Started' };
+      state.TrackStatus = { Status: step === '2d' ? '2' : step === 'chq' ? '1' : step };
+      state.RaceControlMessages = { Messages: step === '2d' ? [{ Category: 'Flag', Flag: 'DOUBLE YELLOW', Scope: 'Sector', Sector: 9, Message: 'DOUBLE YELLOW IN TRACK SECTOR 9' }] : [] };
+      emit();
+    }, 6000);
     // Every 3 s someone in the top 10 passes the car ahead and sets the fastest lap.
     const t2 = setInterval(() => {
       const lines = Object.values(state.TimingData.Lines);
