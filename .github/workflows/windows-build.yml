@@ -73,7 +73,7 @@ jobs:
         if: env.HAS_EVS == 'true'
         run: python -m castlabs_evs.vmp verify-pkg release/win-unpacked
 
-      - name: Smoke test (start Union, check the first-run setup appears)
+      - name: Smoke test (first-run setup, then TV mode with the arrow keys)
         run: node scripts/ci-smoke.mjs release/win-unpacked/Union.exe smoke
 
       - name: Upload the installer
