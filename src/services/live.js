@@ -94,20 +94,26 @@ async function motogpEvents() {
   const out = [];
   for (const ev of await liveTiming.motoEvents()) {
     if (ev.kind !== 'GP' || !Array.isArray(ev.broadcasts)) continue;
-    for (const b of ev.broadcasts) {
-      if (b.type !== 'SESSION' || b.category?.acronym !== 'MGP' || !MOTOGP_MINUTES[b.shortname]) continue;
+    const mgp = ev.broadcasts.filter(b => b.type === 'SESSION' && b.category?.acronym === 'MGP');
+    const q2 = mgp.find(b => b.shortname === 'Q2');
+    for (const b of mgp) {
+      if (!MOTOGP_MINUTES[b.shortname]) continue;
+      // Q1 and Q2 run back to back and are shown as one programme: list a single "Qualifying"
+      // from the start of Q1 to the end of Q2.
+      if (b.shortname === 'Q2' && mgp.some(x => x.shortname === 'Q1')) continue;
       const start = new Date(b.date_start);
+      const until = b.shortname === 'Q1' && q2 ? new Date(new Date(q2.date_start).getTime() + MOTOGP_MINUTES.Q2 * 60000) : new Date(start.getTime() + MOTOGP_MINUTES[b.shortname] * 60000);
       out.push({
         id: `motogp-${ev.id}-${b.shortname}`,
         sport: 'motogp',
         sportName: 'MotoGP',
         title: ev.name.replace(/\s+$/, '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/ Of /g, ' of '),
-        session: b.shortname === 'RAC' ? 'Race' : b.shortname === 'SPR' ? 'Sprint' : b.name.replace(/ Nr\. /, ' ').trim(),
+        session: b.shortname === 'RAC' ? 'Race' : b.shortname === 'SPR' ? 'Sprint' : b.shortname === 'Q1' && q2 ? 'Qualifying' : b.name.replace(/ Nr\. /, ' ').trim(),
         circuit: ev.circuit?.name,
         location: [ev.circuit?.city, ev.circuit?.country].filter(Boolean).join(', '),
         art: motoPhoto(ev),
         startUtc: start.toISOString(),
-        endUtc: new Date(start.getTime() + (MOTOGP_MINUTES[b.shortname] + BUFFER_MINUTES) * 60000).toISOString(),
+        endUtc: new Date(until.getTime() + BUFFER_MINUTES * 60000).toISOString(),
         watch: [{ country: 'IN', service: 'fancode', url: byKey.fancode.motogpUrl }], // FanCode has MotoGP in India to 2027
       });
     }
