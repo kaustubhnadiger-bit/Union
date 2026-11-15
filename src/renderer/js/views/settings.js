@@ -318,9 +318,20 @@ Views.settings = async function settingsView(root) {
         h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),
       creditsRow)));
 
+  // Friends & family test builds: caution tape across the bottom, with the version and whether it's
+  // a beta or a full release.
+  const tape = () => {
+    const v = s.appVersion || '';
+    const kind = /-(alpha|beta|rc)/i.test(v) ? 'BETA' : 'FULL RELEASE';
+    const words = `CAUTION!  FRIENDS & FAMILY BUILD  ·  ${kind}  ·  v${v}  ·  `;
+    const strip = cls => h(`div.ff-tape.${cls}`, { 'aria-hidden': 'true' }, h('div.ff-tape-text', {}, words.repeat(12)));
+    return h('div.ff-tapes', { role: 'note', 'aria-label': `Friends and family build, ${kind.toLowerCase()}, version ${v}` }, strip('a'), strip('b'));
+  };
+
   root.replaceChildren(h('div.page', {},
     h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only.'))),
-    h('div.set-layout', {}, nav, content)));
+    h('div.set-layout', {}, nav, content),
+    s.friendsBuild ? tape() : null));
 
   // Highlight the section you're looking at in the left list.
   const spy = new IntersectionObserver(entries => {

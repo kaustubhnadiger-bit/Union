@@ -41,6 +41,11 @@ function bundledNord() {
   try { const n = require('./bundled-key.json').nord; return n?.username && n?.password ? n : null; } catch { return null; }
 }
 
+// A friends & family test build (npm run dist:friends)?
+function isFriendsBuild() {
+  try { return Boolean(require('./bundled-key.json').friends); } catch { return false; }
+}
+
 // Where a missing TMDB token comes from: the key bundled into your own signed build
 // (scripts/bundle-tmdb-key.js), else the project's .env (development).
 function tokenFromEnvFile() {
@@ -99,6 +104,8 @@ function publicView() {
     tokenPreview: s.tmdbToken ? `${s.tmdbToken.slice(0, 6)}…${s.tmdbToken.slice(-4)}` : '',
     proxies: undefined, activeProxy: undefined, // old custom-proxy settings (replaced by NordVPN)
     nord: { username: s.nord?.username || '', hasPassword: Boolean(s.nord?.passwordEnc), builtIn: Boolean(bundledNord()) && !s.nord?.passwordEnc }, // never the password
+    appVersion: app.getVersion(),
+    friendsBuild: isFriendsBuild(), // the caution-tape banner at the bottom of Settings
   };
 }
 
