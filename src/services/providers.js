@@ -76,7 +76,7 @@ const PROVIDERS = [
     homeUrl: 'https://www.sonyliv.com/',
     searchUrl: q => `https://www.sonyliv.com/search?searchTerm=${encodeURIComponent(q)}`,
     // UFC in India until 2028 (Sony Pictures Networks). ⚠️ VERIFY: the site answers any path.
-    ufcUrl: 'https://www.sonyliv.com/sports/ufc',
+    ufcUrl: 'https://www.sonyliv.com/sports/fight-sports-ufc-1700000192',
   },
   {
     key: 'fancode',
