@@ -11,7 +11,7 @@ module.exports = function sonyliv(c) {
   // Find the link whose address best matches the event's name ("UFC 334: Gane vs. Hokit") and go
   // straight there. Not on this page? SonyLIV's home page lists what's live ("Trending in Sports").
   // Runs before the video check: the home page plays a trailer, which isn't the fight.
-  if (params.mode === 'live' && !/\/live-sport\//.test(location.pathname)) {
+  if (params.mode === 'live' && !c.tookOver() && !/\/live-sport\//.test(location.pathname)) {
     const plain = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
     const words = [...new Set(plain(params.title).match(/[a-z0-9]{3,}/g) || [])].filter(w => !['main', 'card', 'prelims', 'early', 'the'].includes(w));
     const score = a => words.filter(w => plain((() => { try { return decodeURIComponent(a.getAttribute('href') || ''); } catch { return a.getAttribute('href') || ''; } })()).includes(w)).length;

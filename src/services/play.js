@@ -28,12 +28,31 @@ function playOrder() {
 
 // `region` (optional): judge availability for this country — used right after the VPN connects,
 // before the IP-country check has caught up.
+// JustWatch links that can't be right (checked 15 Nov 2026 on 45 shows listed on 2+ services):
+// - a page for a different show: The Mentalist's JioHotstar link was an "Adhu Idhu Yedhu" episode;
+// - a subscription page: JioHotstar links for Hollywood shows are /paywall/... (an episode behind the
+//   Premium plan, saved by JustWatch's signed-out crawler), not the show.
+// For those, the player searches the service and opens only the result that is your title.
+const plainWords = t => (t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’.]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+function linkLooksWrong(url, title) {
+  let u; try { u = new URL(url); } catch { return true; }
+  if (/\/paywall\//.test(u.pathname)) return true;
+  // The address names a show/film ("/shows/the-office/123"): it must be this one.
+  const m = /\/(shows?|movies?|series|detail|title)\/([a-z0-9][a-z0-9-]*[a-z][a-z0-9-]*)(\/|$)/i.exec(u.pathname);
+  // Just an ID (Netflix /title/8000…, Prime /detail/0QSX8…): can't tell, trust it. Names are lowercase words.
+  if (!m || /^\d+$/.test(m[2]) || !(/-/.test(m[2]) || /^[a-z]+$/.test(m[2]))) return false;
+  const slug = ` ${plainWords(m[2].replace(/-/g, ' '))} `;
+  const words = plainWords(title).split(' ').filter(w => w.length > 2 && !['the', 'and'].includes(w));
+  return words.length > 0 && !words.every(w => slug.includes(` ${w} `) || slug.replace(/ /g, '').includes(w));
+}
+
 // onChecking(key): called when we have to look at a service's page to see if you're signed in.
-async function resolve({ type, id, title, season, episode, service, region: regionOverride }, { onChecking } = {}) {
+// exclude: services that turned out not to have this title after all (this session).
+async function resolve({ type, id, title, season, episode, service, region: regionOverride, exclude = [] }, { onChecking } = {}) {
   const s = settings.get();
   const avail = await region.forTitle(type, id, regionOverride ? { region: regionOverride } : undefined);
   const here = avail.region;
-  const candidates = [...new Set([service, ...playOrder()])].filter(k => k && avail.here.mine.includes(k));
+  const candidates = [...new Set([service, ...playOrder()])].filter(k => k && avail.here.mine.includes(k) && !exclude.includes(k));
 
   if (!candidates.length) {
     return { ok: false, reason: avail.status, region: here, vpnCountries: avail.vpnCountries.slice(0, 8), abroad: avail.abroad, others: avail.here.others };
@@ -66,16 +85,17 @@ async function resolve({ type, id, title, season, episode, service, region: regi
   const chosen = (service && usable.includes(service) ? service : null) || usable.find(k => jw?.links?.[k]) || usable[0];
   const provider = byKey[chosen];
   let url = jw?.links?.[chosen] || null;
+  if (url && linkLooksWrong(url, title)) { console.warn(`[play] ${chosen} link for "${title}" looks wrong, searching instead: ${url}`); url = null; }
   let needsEpisodePick = Boolean(season);
   let source = url ? 'justwatch' : 'search';
 
   if (season && jw?.nodeId) {
     try {
       const ep = await justwatch.episodeLinks(jw.nodeId, here, Number(season), Number(episode));
-      if (ep[chosen] && ep[chosen] !== url) { url = ep[chosen]; needsEpisodePick = false; source = 'justwatch-episode'; }
+      if (ep[chosen] && ep[chosen] !== url && !linkLooksWrong(ep[chosen], title)) { url = ep[chosen]; needsEpisodePick = false; source = 'justwatch-episode'; }
     } catch (e) { console.warn('[play] episode links failed:', e.message); }
   }
-  if (!url) url = provider.searchUrl(title);
+  if (!url) { url = provider.searchUrl(title); source = 'search'; }
 
   // Apple TV fallback: open the exact title/episode in Apple's TV app (see settings.appleTvInTvApp).
   if (chosen === 'appletv' && s.appleTvInTvApp && provider.nativeUrl && /tv\.apple\.com/.test(url)) {
@@ -88,6 +108,7 @@ async function resolve({ type, id, title, season, episode, service, region: regi
     player: {
       service: chosen, url, title, season: season ? Number(season) : null, episode: episode ? Number(episode) : null,
       needsEpisodePick, titleId, profile: s.profiles?.[chosen] || '', autoSkip: s.autoSkip, mode: 'play',
+      fromSearch: source === 'search', // a search page, not the title's own page: the player must find the title itself
       tmdb: { type, id: Number(id) }, // lets the player report the real episode back to Continue Watching
     },
     source, region: here, alternatives: usable.filter(k => k !== chosen),
@@ -121,4 +142,4 @@ async function prefetch({ type, id, title }) {
   return true;
 }
 
-module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm };
+module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm, linkLooksWrong };

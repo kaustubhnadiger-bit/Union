@@ -96,6 +96,10 @@ player.setEventHandler(evt => {
       if (r.removed) send('player:event', { type: 'finished-title', title: r.entry?.title, service: evt.service });
     }).catch(err => console.error('[progress]', err));
   }
+  // Not on that service (or not in your plan there): move on to your next service that has it; the
+  // app says what happened when it opens it ('switched'), so this error isn't shown on its own.
+  const movingOn = evt.type === 'error' && (evt.kind === 'not-found' || (evt.kind === 'subscription' && lastPlay?.service === evt.service && Date.now() - lastPlay.at < 15 * 60000));
+  if (movingOn) { notOnService(evt).catch(e => console.error('[play] next service:', e)); return; }
   send('player:event', evt);
   // A playback error closes the player, so you land back in Union with the explanation.
   if (evt.type === 'error' && evt.kind !== 'network') setTimeout(() => player.close(), 1200);
@@ -191,8 +195,16 @@ handle('live:unwatch', sport => { liveTiming.unwatch(sport); return true; });
 let pendingPlay = 0;
 handle('play:cancel', async () => { pendingPlay++; await vpn.endAutoSession(); player.close(); return true; });
 const checkingSignIn = k => send('player:event', { type: 'checking-signin', service: k });
-handle('play:title', async req => {
+// Titles a service turned out not to have (its link led elsewhere): skipped for the rest of the session.
+const notHere = new Set();
+const notHereKey = (service, req) => `${service}|${req.type}|${req.id}`;
+let lastPlay = null; // the last Play, so "not on this service" can move on to the next one
+handle('play:title', req => playTitle(req));
+// Test hook (only with UNION_TEST_HOOKS=1): open the player on any page, as if Play had chosen it.
+if (process.env.UNION_TEST_HOOKS) handle('test:openPlayer', ({ opts, req }) => { lastPlay = { req, service: opts.service, at: Date.now() }; player.open(opts); return true; });
+async function playTitle(req) {
   const ticket = ++pendingPlay;
+  req = { ...req, exclude: play.playOrder().filter(k => notHere.has(notHereKey(k, req))) };
   let r = await play.resolve(req, { onChecking: checkingSignIn });
   if (!r.ok && r.reason === 'vpn' && settings.get().vpnProvider === 'nord' && settings.get().vpnMode === 'auto') {
     const st = await vpn.status();
@@ -217,11 +229,26 @@ handle('play:title', async req => {
   if (r.ok && r.external) await shell.openExternal(r.url); // e.g. Apple's TV app
   else if (r.ok) player.open(r.player);
   if (r.ok) {
+    lastPlay = { req, service: r.external ? r.service : r.player.service, at: Date.now() };
     history.record({ ...req, service: r.external ? r.service : r.player.service, external: Boolean(r.external) });
     send('history:changed', await historyWithArt());
   }
   return r;
-});
+}
+
+// The player says the title isn't on that service after all (stale link, home-page banner…):
+// close it, remember, and open the next of your services that has it.
+async function notOnService(evt) {
+  const lp = lastPlay;
+  player.close();
+  if (!lp || lp.service !== evt.service || Date.now() - lp.at > 15 * 60000) return;
+  notHere.add(notHereKey(evt.service, lp.req));
+  for (let i = 0; i < 40 && player.isOpen(); i++) await new Promise(r => setTimeout(r, 100)); // let it close first
+  const r = await playTitle({ ...lp.req, service: undefined }).catch(e => ({ ok: false, error: e.message }));
+  console.log('[play] not on', evt.service, '→ next:', JSON.stringify({ ok: r.ok, reason: r.reason, error: r.error, service: r.player?.service || r.service }));
+  const to = r.ok ? (r.external ? r.service : r.player?.service) : null;
+  send('player:event', to ? { type: 'switched', from: evt.service, service: to, title: lp.req.title, why: evt.kind } : { type: 'not-anywhere', service: evt.service, title: lp.req.title, reason: r.reason, why: evt.kind });
+}
 // Live pages the player found (e.g. SonyLIV's page for tonight's UFC card), by event: reopening goes straight there.
 const liveLinks = new Map();
 handle('play:prefetch', req => play.prefetch(req));
