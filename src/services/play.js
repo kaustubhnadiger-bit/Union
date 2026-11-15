@@ -95,6 +95,8 @@ async function resolve({ type, id, title, season, episode, service, region: regi
       if (ep[chosen] && ep[chosen] !== url && !linkLooksWrong(ep[chosen], title)) { url = ep[chosen]; needsEpisodePick = false; source = 'justwatch-episode'; }
     } catch (e) { console.warn('[play] episode links failed:', e.message); }
   }
+  // The check found the service has it, but JustWatch's link goes elsewhere: go through its search.
+  if (verdicts.get(vKey(chosen, type, id))?.v === 'search') url = null;
   if (!url) { url = provider.searchUrl(title); source = 'search'; }
 
   // Apple TV fallback: open the exact title/episode in Apple's TV app (see settings.appleTvInTvApp).
@@ -147,7 +149,8 @@ async function prefetch({ type, id, title }) {
 // shows, 24 were Premium-plan paywalls and some aren't on JioHotstar at all, e.g. The Mentalist).
 // So when a title's page opens, its JioHotstar listing is checked in a hidden window using YOUR
 // JioHotstar session (so the plan you have counts): 'ok', 'missing' (not there) or 'plan' (needs a
-// higher plan). Remembered for 12 hours; never played, nothing clicked.
+// higher plan), or 'search' (it's there, but only reachable through its search). Remembered for
+// 12 hours; never played, nothing clicked.
 const VERIFY = ['hotstar'];
 const verdicts = new Map(); // `${service}|${type}|${id}` → { v, at }
 const vKey = (k, type, id) => `${k}|${type}|${id}`;
@@ -199,13 +202,17 @@ async function checkListings({ type, id, title }, { cachedOnly = false } = {}) {
     let url = null;
     try { url = (await justwatch.findTitle({ title, type, tmdbId: id }, avail.region))?.links?.[k] || null; } catch { /* search instead */ }
     const viaSearch = !url || linkLooksWrong(url, title);
-    const v = await inspect(viaSearch ? byKey[k].searchUrl(title) : url, title, viaSearch);
+    let v = await inspect(viaSearch ? byKey[k].searchUrl(title) : url, title, viaSearch);
+    // JustWatch's link went somewhere else: before saying "not there", search the service itself
+    // (15 Nov: The Office's JioHotstar link misled, but JioHotstar's search has it). Found → 'search':
+    // it's listed, and Play opens it through the search.
+    if (!viaSearch && v !== 'ok' && v !== 'plan') { const found = await inspect(byKey[k].searchUrl(title), title, true); if (found === 'ok') v = 'search'; else if (found) v = found; }
     if (v) { verdicts.set(vKey(k, type, id), { v, at: Date.now() }); out[k] = v; }
   }
   return out;
 }
 // What Play learned the hard way (the player found it wasn't there / needed a higher plan).
 function noteVerdict(k, type, id, v) { verdicts.set(vKey(k, type, id), { v, at: Date.now() }); }
-const knownUnavailable = (type, id) => [...verdicts].filter(([key, x]) => key.endsWith(`|${type}|${id}`) && x.v !== 'ok' && Date.now() - x.at < 12 * 3600000).map(([key]) => key.split('|')[0]);
+const knownUnavailable = (type, id) => [...verdicts].filter(([key, x]) => key.endsWith(`|${type}|${id}`) && ['missing', 'plan'].includes(x.v) && Date.now() - x.at < 12 * 3600000).map(([key]) => key.split('|')[0]);
 
 module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm, linkLooksWrong, checkListings, noteVerdict, knownUnavailable };

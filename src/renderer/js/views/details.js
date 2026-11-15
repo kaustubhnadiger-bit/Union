@@ -17,7 +17,7 @@ Views.details = async function details(root, type, id) {
   if (avail.here.mine.includes('hotstar') && !checks.hotstar) {
     const here = location.hash;
     union.play.checkListings({ type, id, title: d.title }).then(res => {
-      if (res.hotstar && res.hotstar !== 'ok' && location.hash === here && document.body.contains(root.firstChild)) Views.details(root, type, id);
+      if (['missing', 'plan'].includes(res.hotstar) && location.hash === here && document.body.contains(root.firstChild)) Views.details(root, type, id);
     }).catch(() => {});
   }
   const region = avail.region;
@@ -28,9 +28,10 @@ Views.details = async function details(root, type, id) {
   // Your services that have it here, in the order Play will actually try them: your Play order
   // (Settings → Play order), with services you're signed out of moved to the end (Play skips them).
   const rank = k => { const i = order.effective.indexOf(k); return (i === -1 ? 99 : i) + (signedIn[k] === false ? 100 : 0); };
-  const myHere = [...avail.here.mine].filter(k => !checks[k] || checks[k] === 'ok').sort((a, b) => rank(a) - rank(b));
-  const notThere = avail.here.mine.filter(k => checks[k] === 'missing'); // listed, but the service doesn't have it
-  const needsPlan = avail.here.mine.filter(k => checks[k] === 'plan');   // there, but not on your plan
+  // A service the check found doesn't really have it (or not on your plan) simply isn't listed.
+  const usableHere = k => !['missing', 'plan'].includes(checks[k]);
+  const myHere = [...avail.here.mine].filter(usableHere).sort((a, b) => rank(a) - rank(b));
+  const hiddenHere = avail.here.mine.filter(k => !usableHere(k));
   const playable = avail.status === 'available' && myHere.length > 0;
   const streamingNow = !['none', 'rent'].includes(avail.status);
   const launch = d.launch;
@@ -81,7 +82,7 @@ Views.details = async function details(root, type, id) {
       h('div.actions', {},
         !streamingNow && launch
           ? h('button.btn.btn-primary', { disabled: true, title: 'Not out yet' }, `Coming ${launchAt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`)
-          : h('button.btn.btn-primary', { onclick: () => C.playTitle(item) }, playable ? `▶ Play on ${C.provider(myHere[0])?.name || myHere[0]}` : avail.status === 'vpn' ? '🌍 Play with VPN' : (notThere.length || needsPlan.length) && !myHere.length ? '▶ Try to play' : '▶ Play'),
+          : h('button.btn.btn-primary', { onclick: () => C.playTitle(item) }, playable ? `▶ Play on ${C.provider(myHere[0])?.name || myHere[0]}` : avail.status === 'vpn' ? '🌍 Play with VPN' : hiddenHere.length && !myHere.length ? '▶ Try to play' : '▶ Play'),
         myHere.length > 1 ? myHere.slice(1).map(k => h('button.btn.btn-glass', { onclick: () => C.playTitle(item, { service: k }), title: signedIn[k] === false ? 'You’re signed out of this service' : '' }, `on ${C.provider(k)?.name}${signedIn[k] === false ? ' (sign in)' : ''}`)) : null,
         listBtn,
         avail.perCountry?.[region]?.link ? h('button.btn.btn-glass', { onclick: () => union.openExternal(avail.perCountry[region].link) }, 'Open in Browser ↗') : null),
@@ -104,18 +105,12 @@ Views.details = async function details(root, type, id) {
   const whereItems = [];
   for (const k of myHere) whereItems.push(h('div.where-item', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `✓ Included in your subscription · ${flag(region)} ${countryName(region)}`)),
     h('button.btn.btn-primary.btn-sm', { onclick: () => C.playTitle(item, { service: k }) }, '▶ Play')));
-  for (const k of needsPlan) whereItems.push(h('div.where-item.dim', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `Needs a higher ${C.provider(k)?.name} plan (yours shows a paywall)`))));
-  for (const k of notThere) whereItems.push(h('div.where-item.dim', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `Not on ${C.provider(k)?.name} right now. It’s listed by JustWatch, but ${C.provider(k)?.name} doesn’t have it.`))));
   for (const [k, cs] of Object.entries(avail.abroad)) {
     if (avail.here.mine.includes(k)) continue;
     whereItems.push(h('div.where-item', {}, C.logo(k), h('div.grow', {}, h('b', {}, C.provider(k)?.name), h('small', {}, `🌍 Needs VPN: available in ${cs.length} countr${cs.length === 1 ? 'y' : 'ies'}`),
       h('div.flags', {}, cs.slice(0, 12).map(c => h('span.flag', { title: countryName(c) }, flag(c), c)), cs.length > 12 ? h('span.flag', {}, `+${cs.length - 12}`) : null))));
   }
-  for (const k of avail.here.others) {
-    const name = C.provider(k)?.name || k;
-    whereItems.push(h('div.where-item', {}, C.logo(k, name), h('div.grow', {}, h('b', {}, name), h('small', {}, `✕ Not one of your services · ${countryName(region)}`))));
-  }
-  if (avail.here.rentBuy.length) whereItems.push(h('div.where-item', {}, h('div.logo.text', { style: { background: '#8e6d00' } }, '₹'), h('div.grow', {}, h('b', {}, 'Rent or buy'), h('small', {}, avail.here.rentBuy.slice(0, 4).join(', ')))));
+  // Only your services: other services and rent/buy stores aren't listed.
   // Not out yet: say where and when it launches instead of "not streaming anywhere".
   if (!streamingNow && launch) {
     const name = launch.service ? C.provider(launch.service)?.name : launch.where;
