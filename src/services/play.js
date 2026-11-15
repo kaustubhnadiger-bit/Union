@@ -142,4 +142,70 @@ async function prefetch({ type, id, title }) {
   return true;
 }
 
-module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm, linkLooksWrong };
+// ---------- checking listings that are often wrong ----------
+// JustWatch's JioHotstar data is unreliable (15 Nov 2026: of 31 JioHotstar listings for popular
+// shows, 24 were Premium-plan paywalls and some aren't on JioHotstar at all, e.g. The Mentalist).
+// So when a title's page opens, its JioHotstar listing is checked in a hidden window using YOUR
+// JioHotstar session (so the plan you have counts): 'ok', 'missing' (not there) or 'plan' (needs a
+// higher plan). Remembered for 12 hours; never played, nothing clicked.
+const VERIFY = ['hotstar'];
+const verdicts = new Map(); // `${service}|${type}|${id}` → { v, at }
+const vKey = (k, type, id) => `${k}|${type}|${id}`;
+const LOOK = title => `(() => {
+  const norm = t => (t || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').toLowerCase().replace(/['’.]/g, '').replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, ' ').trim();
+  const has = (hay, w) => (' ' + hay + ' ').includes(' ' + w + ' ') || (w.length >= 6 && hay.replace(/ /g, '').includes(w.replace(/ /g, '')));
+  const wanted = norm(${JSON.stringify(title)}).replace(/^(the|a|an) /, '');
+  const q = s => document.querySelector(s);
+  let p = location.pathname; try { p = decodeURIComponent(p); } catch {}
+  const metas = ['og:title', 'twitter:title'].map(n => (q('meta[property="' + n + '"], meta[name="' + n + '"]') || {}).content);
+  const hay = [document.title, ...metas, ...[...document.querySelectorAll('h1, h2')].slice(0, 6).map(e => e.innerText || ''), p.replace(/[-_/.]+/g, ' ')].map(norm).join(' | ');
+  const tiles = [...document.querySelectorAll('a[href*="/shows/"], a[href*="/movies/"]')];
+  const name = a => norm(((a.querySelector('img') || {}).alt || a.innerText || '').split('\\n')[0]);
+  const tile = tiles.some(a => name(a) === wanted || name(a) === norm(${JSON.stringify(title)}));
+  return { match: has(hay, wanted), paywall: /\\/paywall\\//.test(location.pathname), tiles: tiles.length, tile, ready: document.readyState };
+})()`;
+function inspect(url, title, viaSearch) {
+  const { BrowserWindow } = require('electron');
+  return new Promise(resolve => {
+    const win = new BrowserWindow({ show: false, width: 1280, height: 800, webPreferences: { partition: 'persist:streaming', contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false } });
+    win.webContents.setAudioMuted(true);
+    win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+    let done = false;
+    const finish = v => { if (done) return; done = true; clearTimeout(giveUp); if (!win.isDestroyed()) win.destroy(); resolve(v); };
+    const giveUp = setTimeout(() => finish(null), 25000);
+    win.webContents.once('did-finish-load', async () => {
+      for (let i = 0; i < 4 && !done; i++) { // the site's app renders after load: look a few times
+        await new Promise(r => setTimeout(r, 2000));
+        if (done || win.isDestroyed()) return;
+        const r = await win.webContents.executeJavaScript(LOOK(title), true).catch(() => null);
+        if (!r) continue;
+        if (viaSearch) { if (r.tile) return finish('ok'); if (r.tiles && i >= 2) return finish('missing'); continue; }
+        if (r.paywall) return finish('plan');
+        if (r.match) return finish('ok');
+        if (i >= 2) return finish('missing');
+      }
+      finish(null); // couldn't tell: say nothing
+    });
+    win.loadURL(url).catch(() => {});
+  });
+}
+async function checkListings({ type, id, title }, { cachedOnly = false } = {}) {
+  const avail = await region.forTitle(type, id).catch(() => null);
+  const out = {};
+  for (const k of (avail?.here?.mine || []).filter(x => VERIFY.includes(x))) {
+    const hit = verdicts.get(vKey(k, type, id));
+    if (hit && Date.now() - hit.at < 12 * 3600000) { out[k] = hit.v; continue; }
+    if (cachedOnly) continue;
+    let url = null;
+    try { url = (await justwatch.findTitle({ title, type, tmdbId: id }, avail.region))?.links?.[k] || null; } catch { /* search instead */ }
+    const viaSearch = !url || linkLooksWrong(url, title);
+    const v = await inspect(viaSearch ? byKey[k].searchUrl(title) : url, title, viaSearch);
+    if (v) { verdicts.set(vKey(k, type, id), { v, at: Date.now() }); out[k] = v; }
+  }
+  return out;
+}
+// What Play learned the hard way (the player found it wasn't there / needed a higher plan).
+function noteVerdict(k, type, id, v) { verdicts.set(vKey(k, type, id), { v, at: Date.now() }); }
+const knownUnavailable = (type, id) => [...verdicts].filter(([key, x]) => key.endsWith(`|${type}|${id}`) && x.v !== 'ok' && Date.now() - x.at < 12 * 3600000).map(([key]) => key.split('|')[0]);
+
+module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm, linkLooksWrong, checkListings, noteVerdict, knownUnavailable };

@@ -208,7 +208,7 @@ handle('play:title', req => playTitle(req));
 if (process.env.UNION_TEST_HOOKS) handle('test:openPlayer', ({ opts, req }) => { lastPlay = { req, service: opts.service, at: Date.now() }; player.open(opts); return true; });
 async function playTitle(req) {
   const ticket = ++pendingPlay;
-  req = { ...req, exclude: play.playOrder().filter(k => notHere.has(notHereKey(k, req))) };
+  req = { ...req, exclude: [...new Set([...play.playOrder().filter(k => notHere.has(notHereKey(k, req))), ...play.knownUnavailable(req.type, req.id)])] };
   let r = await play.resolve(req, { onChecking: checkingSignIn });
   if (!r.ok && r.reason === 'vpn' && settings.get().vpnProvider === 'nord' && settings.get().vpnMode === 'auto') {
     const st = await vpn.status();
@@ -247,6 +247,7 @@ async function notOnService(evt) {
   player.close();
   if (!lp || lp.service !== evt.service || Date.now() - lp.at > 15 * 60000) return;
   notHere.add(notHereKey(evt.service, lp.req));
+  play.noteVerdict(evt.service, lp.req.type, lp.req.id, evt.kind === 'subscription' ? 'plan' : 'missing'); // the show's page says so next time
   for (let i = 0; i < 40 && player.isOpen(); i++) await new Promise(r => setTimeout(r, 100)); // let it close first
   const r = await playTitle({ ...lp.req, service: undefined }).catch(e => ({ ok: false, error: e.message }));
   console.log('[play] not on', evt.service, '→ next:', JSON.stringify({ ok: r.ok, reason: r.reason, error: r.error, service: r.player?.service || r.service }));
@@ -256,6 +257,7 @@ async function notOnService(evt) {
 // Live pages the player found (e.g. SonyLIV's page for tonight's UFC card), by event: reopening goes straight there.
 const liveLinks = new Map();
 handle('play:prefetch', req => play.prefetch(req));
+handle('play:checkListings', (req, opts) => play.checkListings(req, opts));
 handle('play:live', async event => {
   const here = region.currentRegion();
   const w = event.watch?.find(x => x.country === here) || event.watch?.find(x => x.service === 'fancode');
