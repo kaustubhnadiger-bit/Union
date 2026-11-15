@@ -69,10 +69,11 @@ module.exports = function netflix(c) {
   const titleId = (path.match(/\/title\/(\d+)/) || [])[1] || new URLSearchParams(location.search).get('jbv');
   if (!titleId) {
     // Netflix sometimes lands on /browse first; open the title again.
-    if (params.titleId && navTries('reopen', 1)) location.href = `/title/${params.titleId}`;
+    if (params.titleId && navTries('reopen', 1)) { c.trust(); location.href = `/title/${params.titleId}`; }
     return {};
   }
   c.state.titleId = titleId;
+  if (params.titleId && titleId === String(params.titleId)) c.trust(); // the exact title we opened
 
   if (!params.season) {
     // Show/movie: /watch/<titleId> starts (or resumes) it directly.

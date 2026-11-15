@@ -126,7 +126,10 @@ window.App = (() => {
         : `Pick your ${name} profile on screen. Set it in Settings → Services and it'll be picked automatically next time.`, { ms: 8000 }); break;
       case 'playing': toast(`Playing on ${name}. Esc or ✕ brings you back.`, { ms: 3000 }); break;
       case 'timeout': toast(`${name} didn't start by itself. Press Play on the page; you're still in Union.`, { ms: 7000 }); break;
+      case 'switched': toast(`${evt.title} ${evt.why === 'subscription' ? 'isn’t in your' : 'isn’t on'} ${C.provider(evt.from)?.name || evt.from}${evt.why === 'subscription' ? ' plan' : ' right now'}. Opening ${name}…`, { ms: 6000 }); break;
+      case 'not-anywhere': U.modal({ title: `Couldn’t find ${evt.title}`, body: `${C.provider(evt.service)?.name || evt.service} ${evt.why === 'subscription' ? 'has' : 'doesn’t have'} ${evt.title}${evt.why === 'subscription' ? ' only on a higher plan' : ' right now'}${evt.reason === 'signin' ? ', and you’re not signed in to the other services that list it.' : ', and none of your other services list it.'}`, actions: [{ label: 'OK', primary: true }] }); break;
       case 'error': {
+        if (evt.kind === 'not-found') break; // Union moves on to your next service (see 'switched')
         const msgs = {
           vpn: `${name} blocked playback because it detected a VPN/proxy. Turn the VPN off or try another service.`,
           drm: `${name} refused this app's video player. Netflix, Prime Video and Apple TV only play in the castLabs-signed build (npm run dist after the EVS signup).`,

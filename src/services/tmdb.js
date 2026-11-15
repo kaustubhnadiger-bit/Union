@@ -15,7 +15,10 @@ let preferred = 0; // index into HOSTS; switches if the other one starts working
 // where-to-watch barely do. Both are kept on disk so a relaunch doesn't re-download everything.
 const TTL_LIST = 30 * 60 * 1000;
 const TTL_STABLE = 6 * 3600 * 1000;
-const ttlFor = url => (/\/(trending|discover|search)\//.test(url) || /\/movie\/upcoming/.test(url) ? TTL_LIST : TTL_STABLE);
+// Where-to-watch changes as titles come and go: fetched fresh every launch (never read back from
+// disk), and at most an hour old while Union is open.
+const isWhereToWatch = url => /\/watch\/providers/.test(url);
+const ttlFor = url => (isWhereToWatch(url) ? 3600 * 1000 : /\/(trending|discover|search)\//.test(url) || /\/movie\/upcoming/.test(url) ? TTL_LIST : TTL_STABLE);
 const cache = new Map();
 const inflight = new Map();
 
@@ -35,7 +38,7 @@ function loadDisk() {
   diskLoaded = true;
   try {
     const saved = JSON.parse(fs.readFileSync(diskPath(), 'utf8'));
-    for (const [url, entry] of Object.entries(saved)) if (Date.now() - entry.t < ttlFor(url)) cache.set(url, entry);
+    for (const [url, entry] of Object.entries(saved)) if (!isWhereToWatch(url) && Date.now() - entry.t < ttlFor(url)) cache.set(url, entry);
   } catch { /* first run */ }
 }
 let saveTimer = null;
