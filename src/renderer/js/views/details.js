@@ -10,6 +10,7 @@ Views.details = async function details(root, type, id) {
     return;
   }
   const item = { ...d, avail };
+  union.play.prefetch({ type, id, title: d.title }).catch(() => {}); // Play's lookups start now, in the background
   const region = avail.region;
 
   // ---------- header ----------

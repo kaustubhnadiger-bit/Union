@@ -82,6 +82,7 @@ player.setEventHandler(evt => {
   if (evt.type === 'login') auth.record(evt.service, false);
   // 'signed-in' = the site itself says so (no toast; e.g. JioHotstar, which has no tell-tale cookie).
   if (evt.type === 'logged-in' || evt.type === 'signed-in' || evt.type === 'playing') auth.record(evt.service, true);
+  if (evt.type === 'live-link' && evt.title && /^https:\/\//.test(evt.url || '')) liveLinks.set(evt.title, { url: evt.url, at: Date.now() });
   // Remember profile names seen on a service's "Who's watching?" screen, for the Settings dropdown.
   if (evt.type === 'profiles' && evt.service && Array.isArray(evt.names)) {
     const known = settings.get().knownProfiles || {};
@@ -174,6 +175,8 @@ handle('vpn:testLogin', country => vpn.testLogin(country));
 
 handle('live:list', async () => {
   const data = await live.list();
+  // Something's live or about to start: open the connection to its service now.
+  play.warm([...data.live, ...(data.startingSoon || [])].flatMap(e => e.watch.map(w => w.service)).filter(onlyEnabled));
   const trim = ev => ({ ...ev, watch: ev.watch.filter(w => onlyEnabled(w.service)) });
   return { ...data, live: data.live.map(trim), upcoming: data.upcoming.map(trim) };
 });
@@ -219,6 +222,9 @@ handle('play:title', async req => {
   }
   return r;
 });
+// Live pages the player found (e.g. SonyLIV's page for tonight's UFC card), by event: reopening goes straight there.
+const liveLinks = new Map();
+handle('play:prefetch', req => play.prefetch(req));
 handle('play:live', async event => {
   const here = region.currentRegion();
   const w = event.watch?.find(x => x.country === here) || event.watch?.find(x => x.service === 'fancode');
@@ -228,8 +234,12 @@ handle('play:live', async event => {
   let signedIn = await auth.isSignedIn(w.service);
   if (signedIn === null) { checkingSignIn(w.service); signedIn = await auth.refresh(w.service); }
   if (signedIn === false) return { ok: false, reason: 'signin', service: w.service };
-  player.open({ service: w.service, url: w.url, title: `${event.title} ${event.session}`, mode: 'live', autoSkip: false });
-  return { ok: true, service: w.service, url: w.url };
+  // Opened this event before? Go straight to the live page the player found last time.
+  const title = `${event.title} ${event.session}`;
+  const known = liveLinks.get(title);
+  const url = known && Date.now() - known.at < 6 * 3600000 ? known.url : w.url;
+  player.open({ service: w.service, url, title, mode: 'live', autoSkip: false });
+  return { ok: true, service: w.service, url };
 });
 handle('services:login', key => {
   const p = providers.byKey[key];
@@ -303,6 +313,15 @@ app.whenReady().then(async () => {
 
   await vpn.applyFromSettings();
   region.detectCountry(true).then(r => send('region:changed', r)).catch(() => {});
+
+  // Head start: a little after launch, quietly check any of your services we're unsure you're
+  // signed in to (so the first Play doesn't wait for it), then open connections to them.
+  setTimeout(async () => {
+    const mine = settings.get().myServices;
+    for (const k of mine) if (await auth.isSignedIn(k) === null) await auth.refresh(k).catch(() => {});
+    send('services:changed');
+    play.warm(mine);
+  }, 20000);
 });
 
 app.on('activate', () => { if (!mainWindow) createMainWindow(); });

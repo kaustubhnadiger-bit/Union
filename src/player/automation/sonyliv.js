@@ -17,7 +17,7 @@ module.exports = function sonyliv(c) {
     const score = a => words.filter(w => plain((() => { try { return decodeURIComponent(a.getAttribute('href') || ''); } catch { return a.getAttribute('href') || ''; } })()).includes(w)).length;
     const links = qa('a[href*="/live-sport/"]').map(a => [a, score(a)]).sort((x, y) => y[1] - x[1]);
     const [best, points] = links[0] || [];
-    if (best && points >= Math.min(2, words.length) && navTries('live-link', 2)) { location.href = best.href; return {}; }
+    if (best && points >= Math.min(2, words.length) && navTries('live-link', 2)) { c.report('live-link', { url: best.href }); location.href = best.href; return {}; } // remembered: next time straight there
     if (Date.now() - state.startedAt > 9000 && location.pathname !== '/' && navTries('live-home', 1)) { location.href = 'https://www.sonyliv.com/'; return {}; }
     return {};
   }

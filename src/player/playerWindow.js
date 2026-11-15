@@ -130,10 +130,39 @@ function addChrome(win) {
           const playing = [...document.querySelectorAll('video')].some(v => !v.paused && v.currentTime > 0.5 && v.readyState >= 2);
           return { lifted: Boolean(u && u.veilDone), playing };
         })()`, true).catch(() => null);
+        if (st?.playing) setTimeout(() => fillScreen(win.webContents), 800);
         if (st && (st.lifted || st.playing)) toButton();
       }, 1000);
     },
   };
+}
+
+// Video playing in a box on the page (SonyLIV, FanCode live pages)? Make the player fill the screen,
+// with the service's own controls: the biggest video's player wrapper goes HTML full screen. Pages
+// that already fill the window (Netflix, Prime…) are left alone. Once per page, so if you leave full
+// screen yourself it stays that way. (userGesture = true lets requestFullscreen work.)
+const FILL_SCREEN = `(() => {
+  if (document.fullscreenElement) return 'already full screen';
+  const v = [...document.querySelectorAll('video')].filter(x => x.readyState >= 2 && !x.paused)
+    .sort((a, b) => b.clientWidth * b.clientHeight - a.clientWidth * a.clientHeight)[0];
+  if (!v) return 'no video';
+  const r = v.getBoundingClientRect();
+  if (r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.85) return 'fills the window';
+  let box = v; // the player wrapper: climb while the parent is about the video's size (it holds the controls)
+  for (let p = v.parentElement; p && p !== document.body; p = p.parentElement) {
+    const q = p.getBoundingClientRect();
+    if (q.width > r.width * 1.25 || q.height > r.height * 1.4) break;
+    box = p;
+  }
+  return box.requestFullscreen().then(() => 'full screen', e => 'refused: ' + e.message);
+})()`;
+let filledUrl = null;
+function fillScreen(wc) {
+  if (!wc || wc.isDestroyed() || current?.mode === 'login') return;
+  const url = wc.getURL();
+  if (filledUrl === url) return;
+  filledUrl = url;
+  wc.executeJavaScript(FILL_SCREEN, true).catch(() => { filledUrl = null; });
 }
 
 // opts: { service, url, title, season, episode, needsEpisodePick, profile, autoSkip, mode: 'play'|'login'|'live', titleId }
@@ -158,7 +187,7 @@ function open(opts) {
     wc.on('will-prevent-unload', event => event.preventDefault());
 
     // Re-inject on every page load and in-page (SPA) navigation.
-    wc.on('dom-ready', () => inject(wc));
+    wc.on('dom-ready', () => { filledUrl = null; inject(wc); });
     wc.on('did-navigate-in-page', () => inject(wc));
 
     // Messages from the injected script arrive as console lines.
@@ -168,6 +197,7 @@ function open(opts) {
       let msg; try { msg = JSON.parse(message.slice(9)); } catch { return; }
       if (msg.type === 'close') return close();
       if (msg.type === 'wake') return chrome?.wake();
+      if (msg.type === 'playing') setTimeout(() => fillScreen(wc), 800);
       // The page script lifted its cover (video playing, or it needs you): swap Cancel for the ✕.
       if (['veil', 'playing', 'login', 'profile-needed', 'error', 'timeout'].includes(msg.type)) chrome?.toButton();
       if (msg.type === 'tap') return realClick(wc, msg.x, msg.y);
