@@ -95,4 +95,30 @@ async function resolve({ type, id, title, season, episode, service, region: regi
   };
 }
 
-module.exports = { resolve, playOrder, RECOMMENDED };
+// ---------- getting a head start ----------
+// Opening the connection to a service's servers before Play (DNS, TLS) saves a second or so when
+// its page loads. At most once a minute per service.
+const warmed = new Map();
+function warm(keys) {
+  const { session } = require('electron');
+  const ses = session.fromPartition('persist:streaming');
+  for (const k of new Set(keys)) {
+    const p = byKey[k];
+    if (!p?.homeUrl || Date.now() - (warmed.get(k) || 0) < 60000) continue;
+    warmed.set(k, Date.now());
+    try { ses.preconnect({ url: p.homeUrl, numSockets: 2 }); } catch { /* not supported: fine */ }
+  }
+}
+
+// A title's page is open: do Play's slow lookups now (JustWatch's link is cached for 30 minutes)
+// and warm up your services that have it, so pressing Play starts straight away.
+async function prefetch({ type, id, title }) {
+  const avail = await region.forTitle(type, id).catch(() => null);
+  const mine = avail?.here?.mine || [];
+  if (!mine.length) return false;
+  warm(mine);
+  await justwatch.findTitle({ title, type, tmdbId: id }, avail.region).catch(() => {});
+  return true;
+}
+
+module.exports = { resolve, playOrder, RECOMMENDED, prefetch, warm };
