@@ -107,10 +107,11 @@ Views.liveBanner = function liveBanner() {
     d.at ? h('em', {}, ` · ${d.kind === 'Suspended' ? 'resumes' : 'new start'} ${d.at} track time`) : null);
   const soonBadge = badge => { badge.textContent = 'STARTING SOON'; badge.classList.add('soon'); badge.classList.remove('done'); };
 
-  // "Updated 2s ago": shows it's live data, and warns if the feed goes quiet.
+  // Under the LIVE badge: nothing while the data flows; only a problem gets a line ("Couldn’t reach
+  // the UFC results. Retrying…", or "Reconnecting…" when nothing has arrived for a minute).
   function freshText(view) {
     const age = view?.updatedAt ? Math.round((Date.now() - view.updatedAt) / 1000) : null;
-    return { text: view?.error ? view.error : age == null ? 'Connecting…' : age < 3 ? 'Updated just now' : age < 60 ? `Updated ${age}s ago` : 'Waiting for data…', stale: age != null && age > 20 };
+    return { text: view?.error ? view.error : age != null && age >= 60 ? 'Reconnecting…' : '', stale: Boolean(view?.error) || (age != null && age >= 60) };
   }
   // Set a cell's text; if it changed, flash it.
   const set = (node, text) => {
@@ -137,7 +138,7 @@ Views.liveBanner = function liveBanner() {
     const shell = slideShell(sport === 'f1' ? 'f1' : 'moto', () => view?.status === 'finished');
     const rowEls = new Map();
     const ui = {
-      badge: h('span.lb-live', {}, 'LIVE'), fresh: h('span.lb-fresh', {}, 'Connecting…'),
+      badge: h('span.lb-live', {}, 'LIVE'), fresh: h('span.lb-fresh'),
       title: h('div.lb-title'), session: h('div.lb-session'),
       track: h('div.lb-track'), weather: h('div.lb-weather'),
       lap: h('div.lb-lap'), progress: h('div.lb-progress', {}, h('div')),
@@ -285,7 +286,7 @@ Views.liveBanner = function liveBanner() {
     let view = null;
     const shell = slideShell('ufc', () => view?.status === 'finished');
     const ui = {
-      badge: h('span.lb-live', {}, 'LIVE'), fresh: h('span.lb-fresh', {}, 'Connecting…'),
+      badge: h('span.lb-live', {}, 'LIVE'), fresh: h('span.lb-fresh'),
       number: h('span.uf-number'), tagline: h('span.uf-tagline'), where: h('span.uf-where'),
       sideA: h('div.uf-side.a'), sideB: h('div.uf-side.b'),
       weight: h('div.uf-weight'), limits: h('div.uf-limits'),
