@@ -21,8 +21,10 @@ const RS = '\x1e'; // SignalR message separator
 
 let onUpdate = () => {};
 
+// Every live-data request gives up after 10 s (a stuck request must never stall the banner).
+const fetchWithin = (url, opts = {}, ms = 10000) => Promise.race([net.fetch(url, opts), new Promise((_, j) => setTimeout(() => j(new Error(`${new URL(url).host} took too long`)), ms))]);
 const getJson = async url => {
-  const res = await net.fetch(url, { headers: { accept: 'application/json' } });
+  const res = await fetchWithin(url, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
   return res.json();
 };
@@ -338,11 +340,15 @@ const DIVISION_LB = { flyweight: 125, bantamweight: 135, featherweight: 145, lig
 const decodeHtml = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 // name → { division, rank } (rank 0 = champion), from ufc.com/rankings (the official ones).
-let rankings = { at: 0, byName: new Map() };
-async function ufcRankings() {
-  if (Date.now() - rankings.at < 12 * 3600000) return rankings.byName;
+let rankings = { at: 0, byName: new Map(), loading: null };
+// Never waits: returns what we have now and refreshes in the background (ranks fill in a moment later).
+function ufcRankings() {
+  if (Date.now() - rankings.at >= 12 * 3600000 && !rankings.loading) rankings.loading = loadRankings().finally(() => { rankings.loading = null; });
+  return rankings.byName;
+}
+async function loadRankings() {
   try {
-    const res = await net.fetch('https://www.ufc.com/rankings', { headers: { accept: 'text/html' } });
+    const res = await fetchWithin('https://www.ufc.com/rankings', { headers: { accept: 'text/html' } }, 15000);
     if (!res.ok) throw new Error(`ufc.com ${res.status}`);
     const page = await res.text();
     const byName = new Map();
@@ -357,12 +363,11 @@ async function ufcRankings() {
       }
     }
     if (!byName.size) throw new Error('no rankings found on the page');
-    rankings = { at: Date.now(), byName };
+    rankings.byName = byName; rankings.at = Date.now();
   } catch (err) {
     console.warn('[live] UFC rankings:', err.message);
     rankings.at = Date.now() - 11 * 3600000; // try again in an hour
   }
-  return rankings.byName;
 }
 const titleCase = s => s.replace(/\bwomens\b/, "women's").replace(/\b\w/g, c => c.toUpperCase());
 function rankLabel(name, division, byName) {
@@ -377,7 +382,7 @@ function rankLabel(name, division, byName) {
 const espnNotice = name => (/POSTPONED/.test(name || '') ? 'Postponed' : /CANCEL/.test(name || '') ? 'Cancelled' : /DELAY/.test(name || '') ? 'Delayed' : null);
 
 // Per-bout memory between polls: is the clock moving (paused?), when did a fight finish.
-const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: false };
+const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: true }; // ESPN's live clock counts down
 const ROUND_SECONDS = 300;
 
 function ufcView(ev, fc, byName) {
@@ -421,20 +426,23 @@ function ufcView(ev, fc, byName) {
     });
     const status = state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming';
     const notice = espnNotice(st.type?.name);
-    // The clock: ESPN gives seconds into the round (a finished fight's clock is when it ended).
-    // If it turns out to count down instead, we notice and flip. Not moving for 20 s = paused.
+    // The clock. During a fight ESPN gives the seconds LEFT in the round (seen live, 22 Nov 2026), but
+    // in bursts: 1:42 → 0:41 → 0:10 → 0:10 over half a minute. So we keep counting down ourselves
+    // from the moment ESPN's number last changed and re-sync when a new one arrives; a number that
+    // sits still is not a pause. Paused / end of round only when ESPN's status says so.
+    // (A finished fight's clock is when it ended; if a live clock ever counts up, we notice and flip.)
     let clock = null;
     if (status === 'live') {
-      let secs = Number(st.clock) || 0;
+      const secs = Number(st.clock) || 0;
       const period = st.period || 1;
       const prev = ufcMemo.clocks.get(String(c.id));
       if (prev && prev.period === period && prev.secs !== secs) ufcMemo.countsDown = secs < prev.secs;
-      const still = prev && prev.period === period && prev.secs === secs;
-      const since = still ? prev.since : now;
+      const changed = !prev || prev.period !== period || prev.secs !== secs;
+      const since = changed ? now : prev.since; // when ESPN last moved the clock
       ufcMemo.clocks.set(String(c.id), { period, secs, since });
       const elapsed = ufcMemo.countsDown ? ROUND_SECONDS - secs : secs;
-      const between = /end|break|interval/i.test(`${st.type?.name || ''} ${st.type?.detail || ''}`);
-      clock = { round: period, elapsed: Math.max(0, Math.min(ROUND_SECONDS, elapsed)), roundSeconds: ROUND_SECONDS, at: now, paused: between || (still && now - since > 20000), between };
+      const between = /end|break|interval|halftime|delay/i.test(`${st.type?.name || ''} ${st.type?.detail || ''}`);
+      clock = { round: period, elapsed: Math.max(0, Math.min(ROUND_SECONDS, elapsed)), roundSeconds: ROUND_SECONDS, at: since, paused: between, between };
     }
     if (status === 'done' && !ufcMemo.finishedAt.has(String(c.id))) ufcMemo.finishedAt.set(String(c.id), now);
     const result = status === 'done' ? {
@@ -499,7 +507,7 @@ function ufcFixture(saved) {
       const round = Math.min(3, 1 + Math.floor(inBout / 12));
       const inRound = inBout % 12;
       const pausedNow = inRound >= 10; // a 2 s "break" at the end of each round
-      c.status = { ...idle, period: round, clock: pausedNow ? 300 : Math.round(inRound * 30), displayClock: '' };
+      c.status = { ...idle, period: round, clock: pausedNow ? 0 : 300 - Math.round(inRound * 30), displayClock: '' }; // counts down, like ESPN's live clock
       if (pausedNow) c.status.type = { state: 'in', name: 'STATUS_END_PERIOD', detail: `End of Round ${round}` };
     });
     return { ev, fc };
@@ -514,7 +522,7 @@ function ufcLive() {
   async function tick() {
     if (stopped) return;
     try {
-      const byName = await ufcRankings();
+      const byName = ufcRankings();
       if (replay) {
         const { ev, fc: data } = replay();
         onUpdate({ ...ufcView(ev, data, byName), updatedAt: Date.now() });
