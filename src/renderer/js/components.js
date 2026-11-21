@@ -8,7 +8,8 @@ window.C = (() => {
     const p = provider(key);
     if (!p) return h('div.logo.text', { title: title || key, style: { background: '#48484a' } }, String(key).slice(0, 2).toUpperCase());
     if (!p.logo) return h('div.logo.text', { title: p.name, style: { background: p.color } }, p.name.slice(0, 2).toUpperCase());
-    return h('div.logo', { title: p.name }, h('img', { src: img(p.logo, 'w92'), alt: p.name, loading: 'lazy' }));
+    const src = p.logo.startsWith('assets/') ? p.logo : img(p.logo, 'w92'); // our own file, or a TMDB logo path
+    return h('div.logo', { title: p.name }, h('img', { src, alt: p.name, loading: 'lazy' }));
   }
 
   // 🌍 / ❌ / 💰 badge (nothing when you can just watch it) from the main process's availability decision.

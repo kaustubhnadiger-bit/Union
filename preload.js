@@ -50,7 +50,7 @@ contextBridge.exposeInMainWorld('union', {
     clear: () => call('history:clear'),
     onChange: fn => on('history:changed', fn),
   },
-  app: { setup: () => call('app:setup'), cacheSize: () => call('app:cacheSize'), clearCache: () => call('app:clearCache'), uninstall: () => call('app:uninstall') },
+  app: { online: () => call('app:online'), setup: () => call('app:setup'), cacheSize: () => call('app:cacheSize'), clearCache: () => call('app:clearCache'), uninstall: () => call('app:uninstall') },
   watchlist: {
     list: () => call('watchlist:list'),
     has: (type, id) => call('watchlist:has', type, id),

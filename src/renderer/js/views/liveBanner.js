@@ -335,6 +335,7 @@ Views.liveBanner = function liveBanner() {
       const c = view?.featured?.status === 'live' ? view.featured.clock : null;
       const clockEl = ui.center.querySelector('.uf-clock');
       if (c && clockEl) clockEl.textContent = mmss(clockNow(c));
+      ui.resultsEdges?.();
       const soon = startsIn(shell.event());
       const soonEl = ui.center.querySelector('.uf-upnext');
       if (soonEl) soonEl.textContent = soon || 'Up next';
@@ -377,16 +378,43 @@ Views.liveBanner = function liveBanner() {
       }
       ui.center.classList.toggle('paused', Boolean(c?.paused));
 
-      // Bottom: finished fights tucked in (latest first), the next fight on the far right.
-      const res = (view.results || []).slice().reverse().slice(0, 6);
-      ui.results.replaceChildren(...(res.length ? [h('span.uf-label', {}, 'Results'), ...res.map(r => {
-        const winner = r.red.winner ? r.red : r.blue.winner ? r.blue : null;
-        const loser = winner === r.red ? r.blue : r.red;
-        return h('div.uf-result', { title: `${r.red.name} vs ${r.blue.name} · ${r.weightClass}${r.result?.method ? ` · ${r.result.method}${r.result.round ? ` R${r.result.round}` : ''}` : ''}` },
-          winner?.thumb ? h('img', { src: winner.thumb, alt: '', loading: 'lazy', onerror: e => { e.target.style.visibility = 'hidden'; } }) : h('span.uf-noimg'),
-          h('div', {}, winner ? h('b', {}, lastName(winner)) : h('b', {}, 'Draw / NC'), winner ? h('small', {}, ` def. ${lastName(loser)}`) : null,
-            h('br'), h('small.uf-how', {}, [r.result?.method, r.result?.round ? `R${r.result.round}` : null].filter(Boolean).join(' · '))));
-      })] : []));
+      // Bottom: every finished fight (latest first) in a row you can scroll sideways (trackpad swipe or
+      // mouse wheel), the next fight on the far right. Only rebuilt when a result changes, so the row
+      // keeps its scroll position between updates.
+      const res = (view.results || []).slice().reverse();
+      const resKey = res.map(r => `${r.id}:${r.result?.method || ''}`).join('|');
+      if (ui.results.dataset.key !== resKey) {
+        ui.results.dataset.key = resKey;
+        const keepLeft = ui.resultsTrack?.scrollLeft || 0;
+        ui.resultsTrack = h('div.uf-results-track', {}, res.map(r => {
+          const winner = r.red.winner ? r.red : r.blue.winner ? r.blue : null;
+          const loser = winner === r.red ? r.blue : r.red;
+          return h('div.uf-result', { title: `${r.red.name} vs ${r.blue.name} · ${r.weightClass}${r.result?.method ? ` · ${r.result.method}${r.result.round ? ` R${r.result.round}` : ''}` : ''}` },
+            winner?.thumb ? h('img', { src: winner.thumb, alt: '', loading: 'lazy', onerror: e => { e.target.style.visibility = 'hidden'; } }) : h('span.uf-noimg'),
+            h('div', {}, winner ? h('b', {}, lastName(winner)) : h('b', {}, 'Draw / NC'), winner ? h('small', {}, ` def. ${lastName(loser)}`) : null,
+              h('br'), h('small.uf-how', {}, [r.result?.method, r.result?.round ? `R${r.result.round}` : null].filter(Boolean).join(' · '))));
+        }));
+        // A mouse wheel scrolls the row sideways (trackpads already swipe sideways). At either end the
+        // page scrolls as usual.
+        const track = ui.resultsTrack;
+        track.addEventListener('wheel', e => {
+          if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || track.scrollWidth <= track.clientWidth) return;
+          const atStart = track.scrollLeft <= 0 && e.deltaY < 0;
+          const atEnd = track.scrollLeft + track.clientWidth >= track.scrollWidth - 1 && e.deltaY > 0;
+          if (atStart || atEnd) return;
+          e.preventDefault();
+          track.scrollBy({ left: e.deltaY, behavior: 'instant' });
+        }, { passive: false });
+        const edges = () => {
+          ui.results.classList.toggle('more-left', track.scrollLeft > 4);
+          ui.results.classList.toggle('more-right', track.scrollLeft + track.clientWidth < track.scrollWidth - 4);
+        };
+        track.addEventListener('scroll', edges, { passive: true });
+        ui.resultsEdges = edges; // also re-checked every second (the slide may have been hidden when built)
+        ui.results.replaceChildren(...(res.length ? [h('span.uf-label', {}, 'Results'), track] : []));
+        track.scrollLeft = keepLeft;
+        requestAnimationFrame(edges);
+      }
       const n = view.next;
       ui.next.replaceChildren(...(n ? [
         h('span.uf-label', {}, `Next · ${n.mainEvent ? 'Main Event' : n.coMain ? 'Co-Main' : n.part}`),

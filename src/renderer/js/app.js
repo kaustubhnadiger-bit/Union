@@ -146,6 +146,35 @@ window.App = (() => {
   });
 
   // ---------- boot ----------
+  // ---------- no internet ----------
+  // Everything is replaced by a grey "Not connected to the internet" and a Refresh button. Checked
+  // when the system says the connection dropped, at launch, and every 5 s while offline; back online
+  // = the page reloads itself.
+  const offlineEl = h('div.offline', { role: 'alert', 'aria-live': 'assertive' },
+    h('div.offline-drag'),
+    h('div.offline-mark', { 'aria-hidden': 'true', html: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M2 8.5a15 15 0 0 1 20 0"/><path d="M5.5 12a10 10 0 0 1 13 0"/><path d="M9 15.5a5 5 0 0 1 6 0"/><circle cx="12" cy="19" r=".9" fill="currentColor"/><path d="M3 3l18 18"/></svg>' }),
+    h('div.offline-text', {}, 'Not connected to the internet'),
+    h('div.offline-hint', {}, 'Union needs the internet to find shows and play them.'),
+    h('button.btn.btn-primary.offline-refresh', { onclick: () => checkOnline(true) }, 'Refresh'));
+  let offline = false, offlineTimer = null;
+  function showOffline(on) {
+    if (on === offline) return;
+    offline = on;
+    if (on) { document.body.append(offlineEl); document.body.classList.add('is-offline'); offlineTimer = setInterval(() => checkOnline(false), 5000); }
+    else { clearInterval(offlineTimer); offlineEl.remove(); document.body.classList.remove('is-offline'); route(); } // fresh content
+  }
+  async function checkOnline(fromButton) {
+    const btn = offlineEl.querySelector('.offline-refresh');
+    if (fromButton) { btn.disabled = true; btn.textContent = 'Checking…'; }
+    const ok = navigator.onLine && await union.app.online().catch(() => false);
+    if (fromButton) { btn.disabled = false; btn.textContent = 'Refresh'; if (!ok) offlineEl.querySelector('.offline-text').animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-8px)' }, { transform: 'translateX(8px)' }, { transform: 'translateX(0)' }], { duration: 300 }); }
+    showOffline(!ok);
+    return ok;
+  }
+  window.addEventListener('offline', () => showOffline(true));
+  window.addEventListener('online', () => checkOnline(false));
+  checkOnline(false);
+
   async function boot() {
     const [settings, providers, filterOptions] = await Promise.all([union.settings.get(), union.providers(), union.catalog.filters().catch(() => ({ genres: [] }))]);
     U.set({ settings, providers, filterOptions, filters: { ...F.DEFAULT } });
