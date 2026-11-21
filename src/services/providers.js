@@ -78,7 +78,7 @@ const PROVIDERS = [
     name: 'FanCode',
     color: '#ff5722',
     tmdbIds: [], // live sports only, not in TMDB
-    logo: null,
+    logo: 'assets/services/fancode.png', // FanCode's own app icon (its App Store listing); TMDB has none
     domains: ['fancode.com', 'dreamsports.group'],
     loginUrl: 'https://www.fancode.com/',
     homeUrl: 'https://www.fancode.com/',

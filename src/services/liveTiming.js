@@ -481,7 +481,7 @@ function ufcView(ev, fc, byName) {
 // finished card): replay the night fast, one fight every 40 s (rounds of 12 s with a short break,
 // then 8 s between fights showing the result).
 function ufcFixture(saved) {
-  const t0 = Date.now();
+  const t0 = Date.now() - (Number(process.env.UNION_LIVE_AHEAD) || 0) * 1000; // UNION_LIVE_AHEAD=300: start 5 min into the card
   return () => {
     const t = process.env.UNION_LIVE_SOON ? -1 : (Date.now() - t0) / 1000; // "starting soon": no fight has begun
     const k = Math.floor(t / 40), inBout = t % 40;

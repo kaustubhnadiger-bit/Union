@@ -1,7 +1,7 @@
 // Union — Electron main process.
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
-const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen } = require('electron');
+const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen, net } = require('electron');
 const fs = require('fs');
 const path = require('path');
 
@@ -318,6 +318,15 @@ handle('app:setup', () => { const s = settings.get(); return { needed: s.setupDo
 handle('app:cacheSize', () => appData.cacheSize());
 handle('app:clearCache', () => appData.clearCache([tmdb, ratings, justwatch, upcoming]));
 handle('app:uninstall', () => appData.uninstall({ vpn, auth, player }));
+// Really online? (Wi-Fi can be connected with no internet behind it.) A tiny request to Google's
+// "generate_204" check page, the same one phones use; 4 s at most.
+handle('app:online', async () => {
+  if (!net.isOnline()) return false;
+  try {
+    const res = await Promise.race([net.fetch('https://www.gstatic.com/generate_204', { method: 'HEAD', cache: 'no-store' }), new Promise((_, j) => setTimeout(() => j(new Error('timeout')), 4000))]);
+    return res.status === 204 || res.ok;
+  } catch { return false; }
+});
 handle('shell:open', url => {
   if (!/^https:\/\//.test(url)) throw new Error('Only https links can be opened');
   return shell.openExternal(url);

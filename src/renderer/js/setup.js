@@ -42,7 +42,7 @@ window.Setup = (() => {
       const views = {
         welcome: () => [
           h('div.setup-mark'),
-          ...head('Welcome to Union', 'One app for Netflix, Prime Video, JioHotstar, Apple TV and FanCode. Find anything, see where it plays, and press Play.'),
+          ...head('Welcome to Union', `One app for ${(names => `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)(U.state.providers.map(p => p.name))}. Find anything, see where it plays, and press Play.`),
           h('div.setup-logos', {}, U.state.providers.map(p => C.logo(p.key))),
           foot({ label: 'Get started', onClick: next }),
         ],
