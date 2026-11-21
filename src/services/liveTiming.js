@@ -432,7 +432,10 @@ function ufcView(ev, fc, byName) {
     // sits still is not a pause. Paused / end of round only when ESPN's status says so.
     // (A finished fight's clock is when it ended; if a live clock ever counts up, we notice and flip.)
     let clock = null;
-    if (status === 'live') {
+    // Before the first round ESPN says e.g. STATUS_FIGHTERS_WALKING / "Walkouts" with round 0 and no clock.
+    const walkout = status === 'live' && (!st.period || /WALK|INTRO|PRE_?FIGHT/i.test(st.type?.name || ''));
+    if (walkout) clock = { round: 1, elapsed: 0, roundSeconds: ROUND_SECONDS, at: now, paused: true, between: false, stage: st.type?.detail || 'Walkouts' };
+    else if (status === 'live') {
       const secs = Number(st.clock) || 0;
       const period = st.period || 1;
       const prev = ufcMemo.clocks.get(String(c.id));

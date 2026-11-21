@@ -291,14 +291,15 @@ Views.liveBanner = function liveBanner() {
       sideA: h('div.uf-side.a'), sideB: h('div.uf-side.b'),
       weight: h('div.uf-weight'), limits: h('div.uf-limits'),
       center: h('div.uf-center'),
-      results: h('div.uf-results'), next: h('div.uf-next'),
+      results: h('div.uf-results'), next: h('div.uf-next'), toMain: h('div.uf-tomain'),
     };
     shell.node.append(
       h('div.uf-head', {},
         h('span.uf-brand', {}, Views.sportBadge('ufc'), ui.number),
         ui.tagline, h('div.grow'), ui.where),
       h('div.uf-body', {}, ui.sideA, ui.center, ui.sideB),
-      h('div.uf-foot', {}, h('div.uf-status', {}, ui.badge, ui.fresh), ui.results, ui.next));
+      h('div.uf-foot', {}, h('div.uf-status', {}, ui.badge, ui.fresh), ui.results, ui.next),
+      ui.toMain);
 
     // One fighter's half: first name small, LAST NAME big, rank / country / record, and the photo.
     const photoFallback = e => {
@@ -363,10 +364,12 @@ Views.liveBanner = function liveBanner() {
 
       // Centre: VS, then the round and clock (live), how it ended (done), or "Up next".
       const c = b.clock;
-      const centerKey = `${b.id}|${b.status}|${c?.round}|${c?.paused}|${c?.between}|${b.result?.method}`;
+      const centerKey = `${b.id}|${b.status}|${c?.round}|${c?.paused}|${c?.between}|${c?.stage}|${b.result?.method}`;
       if (ui.center.dataset.key !== centerKey) {
         ui.center.dataset.key = centerKey;
-        ui.center.replaceChildren(h('div.uf-vs', {}, 'VS'), b.status === 'live'
+        ui.center.replaceChildren(h('div.uf-vs', {}, 'VS'), b.status === 'live' && c?.stage
+          ? h('div.uf-timer', {}, h('div.uf-upnext', {}, c.stage)) // "Walkouts": the fight hasn't started yet
+          : b.status === 'live'
           ? h('div.uf-timer', {},
             h('div.uf-round', {}, `Round ${c.round}`, h('small', {}, ` of ${b.rounds}`)),
             h('div.uf-clock'),
@@ -416,6 +419,13 @@ Views.liveBanner = function liveBanner() {
         track.scrollLeft = keepLeft;
         requestAnimationFrame(edges);
       }
+      // Fights left before the main event (the one in progress counts), centred under the bar.
+      const bouts = view.bouts || [];
+      let mi = bouts.findIndex(x => x.mainEvent); if (mi < 0) mi = bouts.length - 1;
+      const main = bouts[mi];
+      const left = bouts.slice(0, mi).filter(x => x.status !== 'done').length;
+      ui.toMain.textContent = !main || main.status === 'done' ? '' // over: nothing to count
+        : left ? `${left} fight${left > 1 ? 's' : ''} until the main event` : 'The Main Event'; // next or on now
       const n = view.next;
       ui.next.replaceChildren(...(n ? [
         h('span.uf-label', {}, `Next · ${n.mainEvent ? 'Main Event' : n.coMain ? 'Co-Main' : n.part}`),

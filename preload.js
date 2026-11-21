@@ -13,7 +13,7 @@ const on = (channel, fn) => {
 };
 
 contextBridge.exposeInMainWorld('union', {
-  ...(process.env.UNION_TEST_HOOKS ? { test: { openPlayer: x => call('test:openPlayer', x) } } : {}),
+  ...(process.env.UNION_TEST_HOOKS ? { test: { openPlayer: x => call('test:openPlayer', x), window: what => call('test:window', what) } } : {}),
   settings: { get: () => call('settings:get'), set: patch => call('settings:set', patch), testTmdb: () => call('tmdb:test') },
   engine: { status: () => call('engine:status'), onChange: fn => on('engine:changed', fn) },
   providers: () => call('providers:list'),

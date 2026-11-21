@@ -201,6 +201,7 @@ const notHereKey = (service, req) => `${service}|${req.type}|${req.id}`;
 let lastPlay = null; // the last Play, so "not on this service" can move on to the next one
 handle('play:title', req => playTitle(req));
 // Test hook (only with UNION_TEST_HOOKS=1): open the player on any page, as if Play had chosen it.
+if (process.env.UNION_TEST_HOOKS) handle('test:window', what => { if (what === 'minimize') mainWindow.minimize(); else if (what === 'hide') mainWindow.hide(); else { mainWindow.restore(); mainWindow.show(); mainWindow.focus(); mainWindow.moveTop(); } return true; });
 if (process.env.UNION_TEST_HOOKS) handle('test:openPlayer', ({ opts, req }) => { lastPlay = { req, service: opts.service, at: Date.now() }; player.open(opts); return true; });
 async function playTitle(req) {
   const ticket = ++pendingPlay;

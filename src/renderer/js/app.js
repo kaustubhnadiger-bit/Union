@@ -36,7 +36,10 @@ window.App = (() => {
     U.set({ settings: s });
     try {
       const live = await union.live.list();
-      document.getElementById('liveTab').innerHTML = live.live.length ? '<span class="dot"></span>Live' : 'Live';
+      const liveTab = document.getElementById('liveTab');
+      const hadDot = Boolean(liveTab.querySelector('.dot'));
+      if (live.live.length && !hadDot) liveTab.replaceChildren(C.liveDot(), 'Live'); // same pulse clock as "Live Now"
+      else if (!live.live.length && hadDot) liveTab.replaceChildren('Live');
     } catch { /* offline */ }
   }
 

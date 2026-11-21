@@ -107,7 +107,7 @@ Views.live = async function live(root) {
     const keep = ev => pick === 'all' || ev.sport === pick;
     const data = { live: all.live.filter(keep), upcoming: all.upcoming.filter(keep) };
     const sections = [];
-    sections.push(C.row(data.live.length ? '● Live Now' : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : 'Season finished.' }));
+    sections.push(C.row(data.live.length ? [C.liveDot(), 'Live Now'] : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : 'Season finished.' }));
     sections.push(C.row('Up Next', () => data.upcoming.slice(0, 8), { render: Views.liveCard }));
 
     const byDay = {};
