@@ -320,20 +320,21 @@ Views.settings = async function settingsView(root) {
         h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),
       creditsRow)));
 
-  // Friends & family test builds: one strip of caution tape across the bottom, with the version and whether it's
-  // a beta or a full release.
+  // Beta builds (every kind: Mac, Windows, public, friends) and friends & family builds: one strip of
+  // caution tape across the bottom of Settings, with the version.
+  const v = s.appVersion || '';
+  const beta = /-(alpha|beta|rc)/i.test(v);
   const tape = () => {
-    const v = s.appVersion || '';
-    const kind = /-(alpha|beta|rc)/i.test(v) ? 'BETA' : 'FULL RELEASE';
-    const words = `CAUTION!  FRIENDS & FAMILY BUILD  ·  ${kind}  ·  v${v}  ·  `;
+    const kind = beta ? 'BETA' : 'FULL RELEASE';
+    const words = s.friendsBuild ? `CAUTION!  FRIENDS & FAMILY BUILD  ·  ${kind}  ·  v${v}  ·  ` : `CAUTION!  BETA BUILD  ·  v${v}  ·  `;
     const strip = cls => h(`div.ff-tape.${cls}`, { 'aria-hidden': 'true' }, h('div.ff-tape-text', {}, words.repeat(12)));
-    return h('div.ff-tapes', { role: 'note', 'aria-label': `Friends and family build, ${kind.toLowerCase()}, version ${v}` }, strip('a'));
+    return h('div.ff-tapes', { role: 'note', 'aria-label': `${s.friendsBuild ? 'Friends and family build, ' : ''}${beta ? 'beta' : 'full release'}, version ${v}` }, strip('a'));
   };
 
   root.replaceChildren(h('div.page', {},
     h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Settings'), h('div.page-sub', {}, 'Saved on this Mac only.'))),
     h('div.set-layout', {}, nav, content),
-    s.friendsBuild ? tape() : null));
+    s.friendsBuild || beta ? tape() : null));
 
   // Highlight the section you're looking at in the left list.
   const spy = new IntersectionObserver(entries => {
