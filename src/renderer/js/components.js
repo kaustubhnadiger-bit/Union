@@ -117,6 +117,11 @@ window.C = (() => {
   }
 
   // A horizontal row. loader() returns a promise of items.
+  // The red "live" dot. Every one (the Live tab's, "Live Now" on Home and on the Live page) runs its
+  // pulse on the same clock, so they all flash together.
+  function syncPulse(el) { requestAnimationFrame(() => el.getAnimations?.().forEach(a => { a.startTime = 0; })); return el; }
+  const liveDot = () => syncPulse(h('span.dot.live-dot'));
+
   function row(title, loader, { sub, variant, emptyText = 'Nothing here right now.', render } = {}) {
     const track = h('div.row-track', {}, skeletonCards(6, variant === 'poster'));
     const scroll = dir => track.scrollBy({ left: dir * track.clientWidth * 0.85 });
@@ -242,5 +247,5 @@ window.C = (() => {
     modal({ title: `🌍 Needs VPN · try ${flag(best)} ${countryName(best)}`, body, actions });
   }
 
-  return { logo, badge, card, listAdd, continueCard, comingCard, row, hero, playTitle, skeletonCards, provider };
+  return { liveDot, syncPulse, logo, badge, card, listAdd, continueCard, comingCard, row, hero, playTitle, skeletonCards, provider };
 })();

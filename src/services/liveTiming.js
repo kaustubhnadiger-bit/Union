@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, net } = require('electron');
+const health = require('./health');
 
 const F1_HUB = 'https://livetiming.formula1.com/signalrcore';
 const F1_TOPICS = ['SessionInfo', 'SessionStatus', 'TrackStatus', 'LapCount', 'ExtrapolatedClock', 'TimingData', 'TimingAppData', 'DriverList', 'RaceControlMessages', 'WeatherData'];
@@ -21,10 +22,23 @@ const RS = '\x1e'; // SignalR message separator
 
 let onUpdate = () => {};
 
+// Every live-data request gives up after 10 s (a stuck request must never stall the banner).
+const fetchWithin = (url, opts = {}, ms = 10000) => Promise.race([net.fetch(url, opts), new Promise((_, j) => setTimeout(() => j(new Error(`${new URL(url).host} took too long`)), ms))]);
+// Feeds that matter to the user report to the service-health tape (track outlines, weather and
+// rankings are extras: no tape for those). Polled feeds need 2 failures in a row.
+const HEALTH_HOSTS = { 'api.motogp.pulselive.com': 'motogp', 'site.api.espn.com': 'espn', 'site.web.api.espn.com': 'espn' };
 const getJson = async url => {
-  const res = await net.fetch(url, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
-  return res.json();
+  const key = HEALTH_HOSTS[new URL(url).host];
+  try {
+    const res = await fetchWithin(url, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
+    const json = await res.json();
+    if (key) health.report(key, true);
+    return json;
+  } catch (e) {
+    if (key) health.report(key, false, { detail: 'live data may be out of date, retrying', after: 2 });
+    throw e;
+  }
 };
 
 // Merge a feed update into the state. Updates to lists arrive as {"3": {...}} (index → change).
@@ -211,6 +225,7 @@ function f1Live() {
       ws = new WebSocket(`wss://livetiming.formula1.com/signalrcore?id=${encodeURIComponent(connectionToken)}`, { headers: cookie ? { cookie } : {} });
       ws.onopen = () => {
         retry = 0;
+        health.report('f1-live', true);
         ws.send(JSON.stringify({ protocol: 'json', version: 1 }) + RS);
         ws.send(JSON.stringify({ type: 1, invocationId: '1', target: 'Subscribe', arguments: [F1_TOPICS] }) + RS);
         pinger = setInterval(() => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 6 }) + RS), 15000);
@@ -226,23 +241,29 @@ function f1Live() {
           }
         }
       };
-      ws.onclose = () => { clearInterval(pinger); if (!stopped) setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
+      ws.onclose = () => { clearInterval(pinger); if (!stopped) { if (retry >= 1) health.report('f1-live', false, { detail: 'reconnecting' }); setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); } };
       ws.onerror = () => {}; // onclose follows and reconnects
     } catch (err) {
       console.warn('[live] F1:', err.message);
       onUpdate({ sport: 'f1', error: 'Couldn’t reach F1 live timing. Retrying…' });
+      health.report('f1-live', false, { detail: 'reconnecting', after: 2 });
       setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++));
     }
   }
   connect();
-  return { stop() { stopped = true; clearInterval(pinger); clearTimeout(timer); try { ws?.close(); } catch { /* gone */ } } };
+  return { stop() { stopped = true; health.report('f1-live', true); clearInterval(pinger); clearTimeout(timer); try { ws?.close(); } catch { /* gone */ } } };
 }
 
 // ---------- MotoGP ----------
 let motoCalendar = { at: 0, events: [] };
 async function motoEvents() {
   if (Date.now() - motoCalendar.at < 12 * 3600000 && motoCalendar.events.length) return motoCalendar.events;
-  motoCalendar = { at: Date.now(), events: await getJson(`${MOTOGP_API}/events?seasonYear=${new Date().getUTCFullYear()}`) };
+  try { motoCalendar = { at: Date.now(), events: await getJson(`${MOTOGP_API}/events?seasonYear=${new Date().getUTCFullYear()}`) }; }
+  catch (e) {
+    if (!motoCalendar.events.length) throw e;
+    health.report('motogp', false, { detail: 'showing the last loaded schedule' }); // keep what we had, retry in 30 min
+    motoCalendar.at = Date.now() - 11.5 * 3600000;
+  }
   return motoCalendar.events;
 }
 
@@ -338,11 +359,15 @@ const DIVISION_LB = { flyweight: 125, bantamweight: 135, featherweight: 145, lig
 const decodeHtml = s => String(s || '').replace(/<[^>]+>/g, ' ').replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
 
 // name → { division, rank } (rank 0 = champion), from ufc.com/rankings (the official ones).
-let rankings = { at: 0, byName: new Map() };
-async function ufcRankings() {
-  if (Date.now() - rankings.at < 12 * 3600000) return rankings.byName;
+let rankings = { at: 0, byName: new Map(), loading: null };
+// Never waits: returns what we have now and refreshes in the background (ranks fill in a moment later).
+function ufcRankings() {
+  if (Date.now() - rankings.at >= 12 * 3600000 && !rankings.loading) rankings.loading = loadRankings().finally(() => { rankings.loading = null; });
+  return rankings.byName;
+}
+async function loadRankings() {
   try {
-    const res = await net.fetch('https://www.ufc.com/rankings', { headers: { accept: 'text/html' } });
+    const res = await fetchWithin('https://www.ufc.com/rankings', { headers: { accept: 'text/html' } }, 15000);
     if (!res.ok) throw new Error(`ufc.com ${res.status}`);
     const page = await res.text();
     const byName = new Map();
@@ -357,12 +382,11 @@ async function ufcRankings() {
       }
     }
     if (!byName.size) throw new Error('no rankings found on the page');
-    rankings = { at: Date.now(), byName };
+    rankings.byName = byName; rankings.at = Date.now();
   } catch (err) {
     console.warn('[live] UFC rankings:', err.message);
     rankings.at = Date.now() - 11 * 3600000; // try again in an hour
   }
-  return rankings.byName;
 }
 const titleCase = s => s.replace(/\bwomens\b/, "women's").replace(/\b\w/g, c => c.toUpperCase());
 function rankLabel(name, division, byName) {
@@ -377,7 +401,7 @@ function rankLabel(name, division, byName) {
 const espnNotice = name => (/POSTPONED/.test(name || '') ? 'Postponed' : /CANCEL/.test(name || '') ? 'Cancelled' : /DELAY/.test(name || '') ? 'Delayed' : null);
 
 // Per-bout memory between polls: is the clock moving (paused?), when did a fight finish.
-const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: false };
+const ufcMemo = { clocks: new Map(), finishedAt: new Map(), countsDown: true }; // ESPN's live clock counts down
 const ROUND_SECONDS = 300;
 
 function ufcView(ev, fc, byName) {
@@ -421,20 +445,26 @@ function ufcView(ev, fc, byName) {
     });
     const status = state === 'in' ? 'live' : state === 'post' ? 'done' : 'upcoming';
     const notice = espnNotice(st.type?.name);
-    // The clock: ESPN gives seconds into the round (a finished fight's clock is when it ended).
-    // If it turns out to count down instead, we notice and flip. Not moving for 20 s = paused.
+    // The clock. During a fight ESPN gives the seconds LEFT in the round (seen live, 22 Nov 2026), but
+    // in bursts: 1:42 → 0:41 → 0:10 → 0:10 over half a minute. So we keep counting down ourselves
+    // from the moment ESPN's number last changed and re-sync when a new one arrives; a number that
+    // sits still is not a pause. Paused / end of round only when ESPN's status says so.
+    // (A finished fight's clock is when it ended; if a live clock ever counts up, we notice and flip.)
     let clock = null;
-    if (status === 'live') {
-      let secs = Number(st.clock) || 0;
+    // Before the first round ESPN says e.g. STATUS_FIGHTERS_WALKING / "Walkouts" with round 0 and no clock.
+    const walkout = status === 'live' && (!st.period || /WALK|INTRO|PRE_?FIGHT/i.test(st.type?.name || ''));
+    if (walkout) clock = { round: 1, elapsed: 0, roundSeconds: ROUND_SECONDS, at: now, paused: true, between: false, stage: st.type?.detail || 'Walkouts' };
+    else if (status === 'live') {
+      const secs = Number(st.clock) || 0;
       const period = st.period || 1;
       const prev = ufcMemo.clocks.get(String(c.id));
       if (prev && prev.period === period && prev.secs !== secs) ufcMemo.countsDown = secs < prev.secs;
-      const still = prev && prev.period === period && prev.secs === secs;
-      const since = still ? prev.since : now;
+      const changed = !prev || prev.period !== period || prev.secs !== secs;
+      const since = changed ? now : prev.since; // when ESPN last moved the clock
       ufcMemo.clocks.set(String(c.id), { period, secs, since });
       const elapsed = ufcMemo.countsDown ? ROUND_SECONDS - secs : secs;
-      const between = /end|break|interval/i.test(`${st.type?.name || ''} ${st.type?.detail || ''}`);
-      clock = { round: period, elapsed: Math.max(0, Math.min(ROUND_SECONDS, elapsed)), roundSeconds: ROUND_SECONDS, at: now, paused: between || (still && now - since > 20000), between };
+      const between = /end|break|interval|halftime|delay/i.test(`${st.type?.name || ''} ${st.type?.detail || ''}`);
+      clock = { round: period, elapsed: Math.max(0, Math.min(ROUND_SECONDS, elapsed)), roundSeconds: ROUND_SECONDS, at: since, paused: between, between };
     }
     if (status === 'done' && !ufcMemo.finishedAt.has(String(c.id))) ufcMemo.finishedAt.set(String(c.id), now);
     const result = status === 'done' ? {
@@ -499,7 +529,7 @@ function ufcFixture(saved) {
       const round = Math.min(3, 1 + Math.floor(inBout / 12));
       const inRound = inBout % 12;
       const pausedNow = inRound >= 10; // a 2 s "break" at the end of each round
-      c.status = { ...idle, period: round, clock: pausedNow ? 300 : Math.round(inRound * 30), displayClock: '' };
+      c.status = { ...idle, period: round, clock: pausedNow ? 0 : 300 - Math.round(inRound * 30), displayClock: '' }; // counts down, like ESPN's live clock
       if (pausedNow) c.status.type = { state: 'in', name: 'STATUS_END_PERIOD', detail: `End of Round ${round}` };
     });
     return { ev, fc };
@@ -514,7 +544,7 @@ function ufcLive() {
   async function tick() {
     if (stopped) return;
     try {
-      const byName = await ufcRankings();
+      const byName = ufcRankings();
       if (replay) {
         const { ev, fc: data } = replay();
         onUpdate({ ...ufcView(ev, data, byName), updatedAt: Date.now() });

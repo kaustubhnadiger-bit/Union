@@ -24,7 +24,7 @@ Views.home = async function home(root) {
   // "Live Now" row first, only when something is live.
   union.live.list().then(data => {
     if (!data.live.length) return;
-    liveSlot.append(C.row('● Live Now', () => data.live, { sub: 'Live sports', render: Views.liveCard }));
+    liveSlot.append(C.row([C.liveDot(), 'Live Now'], () => data.live, { sub: 'Live sports', render: Views.liveCard }));
   }).catch(() => {});
 
   const rows = await union.home.rows();

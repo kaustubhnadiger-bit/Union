@@ -15,7 +15,7 @@ const on = (channel, fn) => {
 contextBridge.exposeInMainWorld('union', {
   platform: process.platform, // 'darwin' | 'win32' (see src/platform.js)
   appleTvTarget: ipcRenderer.sendSync('platform:appleTvTarget'), // 'Apple’s TV app' | 'your browser'
-  ...(process.env.UNION_TEST_HOOKS ? { test: { openPlayer: x => call('test:openPlayer', x) } } : {}),
+  ...(process.env.UNION_TEST_HOOKS ? { test: { openPlayer: x => call('test:openPlayer', x), window: what => call('test:window', what) } } : {}),
   settings: { get: () => call('settings:get'), set: patch => call('settings:set', patch), testTmdb: () => call('tmdb:test') },
   engine: { status: () => call('engine:status'), onChange: fn => on('engine:changed', fn) },
   providers: () => call('providers:list'),
@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('union', {
   },
   live: { list: () => call('live:list'), watch: sport => call('live:watch', sport), unwatch: sport => call('live:unwatch', sport), onTiming: fn => on('live:timing', fn) },
   play: { order: () => call('play:order'), cancel: () => call('play:cancel'), title: req => call('play:title', req), live: ev => call('play:live', ev), prefetch: req => call('play:prefetch', req), checkListings: (req, opts) => call('play:checkListings', req, opts), close: () => call('player:close'), onEvent: fn => on('player:event', fn) },
+  health: { get: () => call('health:get'), reset: () => call('health:reset'), onChanged: fn => on('health:changed', fn) },
   services: { login: key => call('services:login', key), signOutAll: () => call('services:signOutAll'), status: () => call('services:status'), refresh: keys => call('services:refresh', keys), onChanged: fn => on('services:changed', fn) },
   history: {
     list: () => call('history:list'),

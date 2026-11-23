@@ -5,6 +5,7 @@
 const { net } = require('electron');
 const { byKey } = require('./providers');
 const liveTiming = require('./liveTiming');
+const health = require('./health');
 
 const WEEKS_AHEAD = 8;
 
@@ -19,14 +20,65 @@ const BUFFER_MINUTES = 30;
 
 let schedule = { at: 0, races: [] };
 
-async function loadSchedule() {
-  if (schedule.races.length && Date.now() - schedule.at < 6 * 3600 * 1000) return schedule.races;
-  const res = await fetch(JOLPICA, { headers: { accept: 'application/json' } });
-  if (res.status === 429) throw new Error('F1 schedule rate-limited, try again in a minute');
-  if (!res.ok) throw new Error(`F1 schedule ${res.status}`);
-  const races = (await res.json()).MRData.RaceTable.Races;
-  schedule = { at: Date.now(), races };
+// Every calendar request gives up after 10 s, so a service that hangs (Jolpica did on 23 Nov 2026)
+// can't hold up the page.
+const getJson = async (url, ms = 10000) => {
+  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(ms) });
+  if (res.status === 429) throw new Error('rate-limited, try again in a minute');
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+};
+
+// Backup source: OpenF1 (free, no key) lists every session of the season, future ones included.
+// Turned into the same shape as Jolpica's races so everything after this works unchanged.
+const OPENF1_SESSION = { 'Practice 1': 'FirstPractice', 'Practice 2': 'SecondPractice', 'Practice 3': 'ThirdPractice', 'Sprint Qualifying': 'SprintQualifying', 'Sprint Shootout': 'SprintShootout', Sprint: 'Sprint', Qualifying: 'Qualifying' };
+async function openf1Races() {
+  const year = new Date().getUTCFullYear();
+  const [meetings, sessions] = await Promise.all([getJson(`https://api.openf1.org/v1/meetings?year=${year}`), getJson(`https://api.openf1.org/v1/sessions?year=${year}`)]);
+  const at = iso => { const d = new Date(iso).toISOString(); return { date: d.slice(0, 10), time: `${d.slice(11, 19)}Z` }; };
+  const races = [];
+  for (const m of [...meetings].sort((a, b) => a.date_start.localeCompare(b.date_start))) {
+    const own = sessions.filter(x => x.meeting_key === m.meeting_key && !x.is_cancelled);
+    const race = own.find(x => x.session_name === 'Race');
+    if (!race || m.is_cancelled) continue; // pre-season testing has no race
+    const r = { season: String(year), round: String(races.length + 1), raceName: m.meeting_name, ...at(race.date_start),
+      Circuit: { circuitName: m.circuit_short_name, Location: { locality: m.location, country: m.country_name } } };
+    for (const x of own) if (OPENF1_SESSION[x.session_name]) r[OPENF1_SESSION[x.session_name]] = at(x.date_start);
+    races.push(r);
+  }
+  if (!races.length) throw new Error('no races listed');
   return races;
+}
+
+// The last calendar that loaded is kept on disk: if both services are down, Union still knows
+// what's coming.
+const calendarFile = () => { try { return require('path').join(require('electron').app.getPath('userData'), 'f1-calendar.json'); } catch { return null; } };
+function saveCalendar(races) { const f = calendarFile(); if (f) require('fs').promises.writeFile(f, JSON.stringify({ at: Date.now(), races })).catch(() => {}); }
+function savedCalendar() {
+  try {
+    const { races } = JSON.parse(require('fs').readFileSync(calendarFile(), 'utf8'));
+    return races?.[0]?.season === String(new Date().getUTCFullYear()) ? races : null;
+  } catch { return null; }
+}
+
+// Home, the Live tab and the top bar all ask at once: they share one download.
+let loading = null;
+function loadSchedule() {
+  if (schedule.races.length && Date.now() - schedule.at < 6 * 3600 * 1000) return Promise.resolve(schedule.races);
+  return (loading ||= fetchSchedule().finally(() => { loading = null; }));
+}
+async function fetchSchedule() {
+  let races, firstError;
+  try { races = (await getJson(JOLPICA)).MRData.RaceTable.Races; if (!races?.length) throw new Error('empty calendar'); }
+  catch (e) {
+    firstError = e;
+    console.warn('[live] Jolpica F1 calendar:', e.message, '— trying OpenF1');
+    try { races = await openf1Races(); } catch (e2) { console.warn('[live] OpenF1 calendar:', e2.message); }
+  }
+  if (races) { schedule = { at: Date.now(), races }; saveCalendar(races); health.report('f1-calendar', true); return races; }
+  const saved = schedule.races.length ? schedule.races : savedCalendar();
+  if (saved) { health.report('f1-calendar', false, { detail: 'showing the last saved schedule' }); schedule = { at: Date.now() - 5.5 * 3600 * 1000, races: saved }; return saved; } // try the services again in 30 min
+  throw new Error(`F1 calendar unavailable (${firstError?.message || 'no data'})`);
 }
 
 // F1 broadcasters (static; rights as of 2026): India → FanCode, USA → Apple TV.
@@ -140,10 +192,17 @@ const ymd = d => d.toISOString().slice(0, 10).replace(/-/g, '');
 async function ufcEvents() {
   if (ufcCache.events.length && Date.now() - ufcCache.at < 6 * 3600000) return ufcCache.events;
   const from = new Date(Date.now() - 2 * 86400000), to = new Date(Date.now() + WEEKS_AHEAD * 7 * 86400000);
-  const res = await net.fetch(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${ymd(from)}-${ymd(to)}&limit=100`);
-  if (!res.ok) throw new Error(`UFC schedule ${res.status}`);
+  let data;
+  try { data = await getJson(`https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard?dates=${ymd(from)}-${ymd(to)}&limit=100`); }
+  catch (e) {
+    if (!ufcCache.events.length) throw e;
+    health.report('espn', false, { detail: 'showing the last loaded schedule' }); // keep what we had
+    ufcCache.at = Date.now() - 5.5 * 3600000; // try again in 30 min
+    return ufcCache.events;
+  }
+  health.report('espn', true);
   const out = [];
-  for (const ev of (await res.json()).events || []) {
+  for (const ev of data.events || []) {
     const starts = [...new Set((ev.competitions || []).map(c => c.date).filter(Boolean))].sort();
     const names = ['Early Prelims', 'Prelims', 'Main Card'].slice(-starts.length);
     const venue = ev.competitions?.[0]?.venue;
@@ -172,11 +231,18 @@ async function ufcEvents() {
 
 async function list() {
   const now = new Date();
-  const quiet = what => err => { console.warn(`[live] ${what}:`, err.message); return []; }; // one sport down ≠ no schedule
+  const unavailable = []; // sports whose calendar couldn't be loaded: shown as such, not as "season finished"
+  const HEALTH_KEY = { f1: 'f1-calendar', motogp: 'motogp', ufc: 'espn' };
+  const quiet = (sport, what) => err => { // one sport down ≠ no schedule
+    console.warn(`[live] ${what}:`, err.message);
+    unavailable.push(sport);
+    health.report(HEALTH_KEY[sport], false, { detail: 'no schedule, trying again every minute' });
+    return [];
+  };
   const [f1, moto, ufc] = await Promise.all([
-    loadSchedule().then(toEvents).catch(quiet('F1 calendar')),
-    motogpEvents().catch(quiet('MotoGP calendar')),
-    ufcEvents().catch(quiet('UFC schedule')),
+    loadSchedule().then(toEvents).catch(quiet('f1', 'F1 calendar')),
+    motogpEvents().catch(quiet('motogp', 'MotoGP calendar')),
+    ufcEvents().catch(quiet('ufc', 'UFC schedule')),
   ]);
   const horizon = now.getTime() + WEEKS_AHEAD * 7 * 86400000;
   const soon = e => new Date(e.startUtc).getTime() < horizon && new Date(e.endUtc) >= now;
@@ -199,6 +265,7 @@ async function list() {
   }
   return {
     now: now.toISOString(),
+    unavailable,
     live: events.filter(e => e.status === 'live'),
     upcoming: events.filter(e => e.status === 'upcoming'), // everything in the next 8 weeks
     recent: events.filter(e => e.status === 'ended').slice(-3).reverse(),

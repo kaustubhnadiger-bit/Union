@@ -87,7 +87,7 @@ Views.live = async function live(root) {
   renderFilter();
   const body = h('div', {}, h('div.state', {}, h('div.spinner'), 'Loading the F1, MotoGP and UFC calendars…'));
   root.replaceChildren(h('div.page', {},
-    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1, MotoGP and UFC · schedules from Jolpica-F1, MotoGP and ESPN'))),
+    h('div.page-head', {}, h('div', {}, h('h1.page-title', {}, 'Live'), h('div.page-sub', {}, 'Formula 1, MotoGP and UFC · schedules from Jolpica-F1 / OpenF1, MotoGP and ESPN'))),
     banner.el,
     filterBar,
     body));
@@ -106,14 +106,18 @@ Views.live = async function live(root) {
   function render(all) {
     const keep = ev => pick === 'all' || ev.sport === pick;
     const data = { live: all.live.filter(keep), upcoming: all.upcoming.filter(keep) };
+    // A calendar that didn't load isn't an empty season: say so (it's retried every minute).
+    const down = (all.unavailable || []).filter(s => pick === 'all' || s === pick).map(s => SPORTS.find(x => x[0] === s)?.[1] || s);
+    const downText = down.length ? `Couldn’t reach the ${down.join(' and ')} calendar${down.length > 1 ? 's' : ''}. Trying again every minute.` : null;
     const sections = [];
-    sections.push(C.row(data.live.length ? '● Live Now' : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : 'Season finished.' }));
+    sections.push(C.row(data.live.length ? [C.liveDot(), 'Live Now'] : 'Nothing live right now', () => data.live, { render: Views.liveCard, emptyText: data.upcoming[0] ? `Next: ${data.upcoming[0].title} · ${data.upcoming[0].session} in ${countdown(data.upcoming[0].startsInMs)}` : downText || 'Season finished.' }));
     sections.push(C.row('Up Next', () => data.upcoming.slice(0, 8), { render: Views.liveCard }));
 
     const byDay = {};
     for (const ev of data.upcoming) (byDay[localDay(ev.startUtc)] ||= []).push(ev);
     const list = h('div.live-list', {}, h('h2.section-title', {}, 'Schedule'),
-      Object.keys(byDay).length ? null : h('div.state', {}, `Nothing on in the next 8 weeks${pick === 'all' ? '' : ` for ${SPORTS.find(x => x[0] === pick)[1]}`}.`),
+      down.length && Object.keys(byDay).length ? h('div.state', {}, downText) : null,
+      Object.keys(byDay).length ? null : h('div.state', {}, downText || `Nothing on in the next 8 weeks${pick === 'all' ? '' : ` for ${SPORTS.find(x => x[0] === pick)[1]}`}.`),
       Object.entries(byDay).map(([day, evs]) => h('div.day', {}, h('h3', {}, day), evs.map(ev =>
         h('div.event-row', {},
           h('div.t', {}, localTime(ev.startUtc)),
