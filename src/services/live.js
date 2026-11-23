@@ -69,13 +69,14 @@ function loadSchedule() {
 }
 async function fetchSchedule() {
   let races, firstError;
-  try { races = (await getJson(JOLPICA)).MRData.RaceTable.Races; if (!races?.length) throw new Error('empty calendar'); }
+  // A list only counts once it has races in it: an empty answer must never replace the saved one.
+  try { const list = (await getJson(JOLPICA))?.MRData?.RaceTable?.Races; if (!Array.isArray(list) || !list.length) throw new Error('empty calendar'); races = list; }
   catch (e) {
     firstError = e;
     console.warn('[live] Jolpica F1 calendar:', e.message, '— trying OpenF1');
     try { races = await openf1Races(); } catch (e2) { console.warn('[live] OpenF1 calendar:', e2.message); }
   }
-  if (races) { schedule = { at: Date.now(), races }; saveCalendar(races); health.report('f1-calendar', true); return races; }
+  if (races?.length) { schedule ={ at: Date.now(), races }; saveCalendar(races); health.report('f1-calendar', true); return races; }
   const saved = schedule.races.length ? schedule.races : savedCalendar();
   if (saved) { health.report('f1-calendar', false, { detail: 'showing the last saved schedule' }); schedule = { at: Date.now() - 5.5 * 3600 * 1000, races: saved }; return saved; } // try the services again in 30 min
   throw new Error(`F1 calendar unavailable (${firstError?.message || 'no data'})`);
