@@ -313,6 +313,8 @@ Views.settings = async function settingsView(root) {
       row('Delete Union completely', 'Signs you out of everything, then removes every file Union created and the app itself.', h('button.btn.btn-danger.btn-sm', { onclick: deleteAll }, 'Delete Union…')))),
 
     section('about', 'About Union', 'A reverse-engineering prototype for “Reverse Engineering: Beyond the Original” (ACE, Dept. of CSE, Ramaiah Institute of Technology). Not affiliated with any streaming service or with Apple.', card(
+      row('Version', s.friendsBuild ? 'Friends & family build.' : null,
+        h('span.set-version', {}, `${s.appVersion || '?'}${/-(alpha|beta|rc)/i.test(s.appVersion || '') ? ' · Beta' : ''}`)),
       h('div.set-row.stacked', {},
         h('img.tmdb-logo', { src: 'assets/tmdb.svg', alt: 'TMDB', onerror: e => e.target.remove() }),
         h('small', { style: { color: 'var(--text-2)' } }, 'This product uses the TMDB API but is not endorsed or certified by TMDB. Where-to-watch data by JustWatch via TMDB.')),
