@@ -2,6 +2,7 @@
 // Approach learned from Watcharoo / watchwhere: per-country availability comes from
 // GET /{movie|tv}/{id}/watch/providers, which returns results keyed by country code.
 const settings = require('./settings');
+const health = require('./health');
 
 const fs = require('fs');
 const path = require('path');
@@ -81,10 +82,15 @@ async function fetchJson(rel, path, token) {
     try {
       const res = await fetch(HOSTS[host] + rel, { headers: { Authorization: `Bearer ${token}`, accept: 'application/json' } });
       if (res.status === 429 && attempt < 3) { await new Promise(r => setTimeout(r, 1000 * (attempt + 1))); continue; }
+      // 5xx = TMDB itself is having trouble (retry); 401/404 are answers (TMDB is up).
+      if (res.status >= 500 && attempt < 3) throw new Error(`TMDB ${res.status}`);
+      if (res.status >= 500) throw Object.assign(new Error(`TMDB ${res.status} on ${path}`), { final: true, outage: true });
+      health.report('tmdb', true);
       if (!res.ok) throw Object.assign(new Error(`TMDB ${res.status} on ${path}`), { final: true });
       preferred = host;
       return await res.json();
     } catch (e) {
+      if (e.outage || (!e.final && attempt >= 3)) health.report('tmdb', false, { detail: 'movies and shows may not load' }); // still failing after 4 tries
       if (e.final || attempt >= 3) throw e;
       await new Promise(r => setTimeout(r, 300 * (attempt + 1))); // network blip: retry on the other host
     }

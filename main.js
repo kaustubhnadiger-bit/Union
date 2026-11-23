@@ -2,6 +2,15 @@
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
 const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen, net } = require('electron');
+
+// Test hook (only with UNION_TEST_BLOCK=<file>): requests to any host named in that file (one per
+// line, checked on every request) fail as if the service were down. For testing outage handling.
+if (process.env.UNION_TEST_BLOCK) {
+  const blocked = url => { try { const host = new URL(String(url?.url || url)).host; return require('fs').readFileSync(process.env.UNION_TEST_BLOCK, 'utf8').split(/\s+/).some(x => x && host.includes(x)); } catch { return false; } };
+  const wrap = f => (url, ...rest) => (blocked(url) ? Promise.reject(new Error('blocked by UNION_TEST_BLOCK')) : f(url, ...rest));
+  globalThis.fetch = wrap(globalThis.fetch);
+  net.fetch = wrap(net.fetch.bind(net));
+}
 const fs = require('fs');
 const path = require('path');
 
@@ -11,6 +20,7 @@ const region = require('./src/services/region');
 const catalog = require('./src/services/catalog');
 const providers = require('./src/services/providers');
 const live = require('./src/services/live');
+const health = require('./src/services/health');
 const liveTiming = require('./src/services/liveTiming');
 const vpn = require('./src/services/vpn');
 const play = require('./src/services/play');
@@ -119,6 +129,11 @@ vpn.setChangeHandler(st => { send('vpn:changed', st); send('region:changed', st.
 const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...args) => {
   try { return { ok: true, data: await fn(...args) }; } catch (err) { console.error(`[ipc ${channel}]`, err); return { ok: false, error: err.message }; }
 });
+
+// Service-health tape: which data sources are down (see src/services/health.js).
+health.onChange(list => send('health:changed', list));
+handle('health:get', () => health.list());
+handle('health:reset', () => health.reset());
 
 handle('settings:get', () => settings.publicView());
 handle('settings:set', async patch => {

@@ -164,7 +164,7 @@ window.App = (() => {
     if (on === offline) return;
     offline = on;
     if (on) { document.body.append(offlineEl); document.body.classList.add('is-offline'); offlineTimer = setInterval(() => checkOnline(false), 5000); }
-    else { clearInterval(offlineTimer); offlineEl.remove(); document.body.classList.remove('is-offline'); route(); } // fresh content
+    else { clearInterval(offlineTimer); offlineEl.remove(); document.body.classList.remove('is-offline'); union.health.reset().catch(() => {}); route(); } // fresh content; forget the failures from while offline
   }
   async function checkOnline(fromButton) {
     const btn = offlineEl.querySelector('.offline-refresh');
@@ -177,6 +177,24 @@ window.App = (() => {
   window.addEventListener('offline', () => showOffline(true));
   window.addEventListener('online', () => checkOnline(false));
   checkOnline(false);
+
+  // ---------- service down ----------
+  // A strip of caution tape along the bottom while a service Union relies on is down (calendars,
+  // live data, the movie and show catalogue), naming it and what Union is doing about it. Gone
+  // as soon as the service answers again.
+  const tapeEl = h('div.svc-tape', { role: 'status', 'aria-live': 'polite' }, h('div.svc-tape-text', { 'aria-hidden': 'true' }));
+  function showServiceTape(list) {
+    if (!list?.length) { tapeEl.remove(); document.body.classList.remove('has-svc-tape'); return; }
+    const parts = list.map(x => `${x.label} is down${x.detail ? ` — ${x.detail}` : ''}`);
+    const words = `CAUTION!  ${parts.join('  ·  ')}  ·  `;
+    tapeEl.firstChild.textContent = words.repeat(Math.max(4, Math.ceil(240 / words.length)) * 2); // twice over: the scroll loops at 50 %
+    tapeEl.setAttribute('aria-label', `Service problem: ${parts.join('. ')}.`);
+    tapeEl.title = parts.join('\n');
+    if (!tapeEl.isConnected) document.body.append(tapeEl);
+    document.body.classList.add('has-svc-tape');
+  }
+  union.health.onChanged(showServiceTape);
+  union.health.get().then(showServiceTape).catch(() => {});
 
   async function boot() {
     const [settings, providers, filterOptions] = await Promise.all([union.settings.get(), union.providers(), union.catalog.filters().catch(() => ({ genres: [] }))]);

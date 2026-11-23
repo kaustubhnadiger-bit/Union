@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const { app, net } = require('electron');
+const health = require('./health');
 
 const F1_HUB = 'https://livetiming.formula1.com/signalrcore';
 const F1_TOPICS = ['SessionInfo', 'SessionStatus', 'TrackStatus', 'LapCount', 'ExtrapolatedClock', 'TimingData', 'TimingAppData', 'DriverList', 'RaceControlMessages', 'WeatherData'];
@@ -23,10 +24,21 @@ let onUpdate = () => {};
 
 // Every live-data request gives up after 10 s (a stuck request must never stall the banner).
 const fetchWithin = (url, opts = {}, ms = 10000) => Promise.race([net.fetch(url, opts), new Promise((_, j) => setTimeout(() => j(new Error(`${new URL(url).host} took too long`)), ms))]);
+// Feeds that matter to the user report to the service-health tape (track outlines, weather and
+// rankings are extras: no tape for those). Polled feeds need 2 failures in a row.
+const HEALTH_HOSTS = { 'api.motogp.pulselive.com': 'motogp', 'site.api.espn.com': 'espn', 'site.web.api.espn.com': 'espn' };
 const getJson = async url => {
-  const res = await fetchWithin(url, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
-  return res.json();
+  const key = HEALTH_HOSTS[new URL(url).host];
+  try {
+    const res = await fetchWithin(url, { headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(`${new URL(url).host} ${res.status}`);
+    const json = await res.json();
+    if (key) health.report(key, true);
+    return json;
+  } catch (e) {
+    if (key) health.report(key, false, { detail: 'live data may be out of date, retrying', after: 2 });
+    throw e;
+  }
 };
 
 // Merge a feed update into the state. Updates to lists arrive as {"3": {...}} (index → change).
@@ -213,6 +225,7 @@ function f1Live() {
       ws = new WebSocket(`wss://livetiming.formula1.com/signalrcore?id=${encodeURIComponent(connectionToken)}`, { headers: cookie ? { cookie } : {} });
       ws.onopen = () => {
         retry = 0;
+        health.report('f1-live', true);
         ws.send(JSON.stringify({ protocol: 'json', version: 1 }) + RS);
         ws.send(JSON.stringify({ type: 1, invocationId: '1', target: 'Subscribe', arguments: [F1_TOPICS] }) + RS);
         pinger = setInterval(() => ws?.readyState === 1 && ws.send(JSON.stringify({ type: 6 }) + RS), 15000);
@@ -228,23 +241,29 @@ function f1Live() {
           }
         }
       };
-      ws.onclose = () => { clearInterval(pinger); if (!stopped) setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); };
+      ws.onclose = () => { clearInterval(pinger); if (!stopped) { if (retry >= 1) health.report('f1-live', false, { detail: 'reconnecting' }); setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++)); } };
       ws.onerror = () => {}; // onclose follows and reconnects
     } catch (err) {
       console.warn('[live] F1:', err.message);
       onUpdate({ sport: 'f1', error: 'Couldn’t reach F1 live timing. Retrying…' });
+      health.report('f1-live', false, { detail: 'reconnecting', after: 2 });
       setTimeout(connect, Math.min(30000, 2000 * 2 ** retry++));
     }
   }
   connect();
-  return { stop() { stopped = true; clearInterval(pinger); clearTimeout(timer); try { ws?.close(); } catch { /* gone */ } } };
+  return { stop() { stopped = true; health.report('f1-live', true); clearInterval(pinger); clearTimeout(timer); try { ws?.close(); } catch { /* gone */ } } };
 }
 
 // ---------- MotoGP ----------
 let motoCalendar = { at: 0, events: [] };
 async function motoEvents() {
   if (Date.now() - motoCalendar.at < 12 * 3600000 && motoCalendar.events.length) return motoCalendar.events;
-  motoCalendar = { at: Date.now(), events: await getJson(`${MOTOGP_API}/events?seasonYear=${new Date().getUTCFullYear()}`) };
+  try { motoCalendar = { at: Date.now(), events: await getJson(`${MOTOGP_API}/events?seasonYear=${new Date().getUTCFullYear()}`) }; }
+  catch (e) {
+    if (!motoCalendar.events.length) throw e;
+    health.report('motogp', false, { detail: 'showing the last loaded schedule' }); // keep what we had, retry in 30 min
+    motoCalendar.at = Date.now() - 11.5 * 3600000;
+  }
   return motoCalendar.events;
 }
 
