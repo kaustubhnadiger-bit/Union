@@ -1,7 +1,7 @@
 {
   "name": "union",
   "productName": "Union",
-  "version": "1.0.7-beta.2",
+  "version": "1.0.7-beta.3",
   "description": "One Apple-TV-style app for all your streaming services: search, where-to-watch by country, VPN awareness, zero-click Play, and Live sports.",
   "main": "main.js",
   "private": true,
@@ -14,6 +14,7 @@
     "dist:win": "node scripts/bundle-tmdb-key.js && electron-builder --win nsis --x64 -c.directories.output=release --publish never",
     "dist:win:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --win nsis --x64 -c.directories.output=release/public --publish never",
     "dist:friends": "node scripts/friends-build.js mac",
+    "dist:dad": "node scripts/friends-build.js mac --dad",
     "evs:signup": "python3 -m castlabs_evs.account signup",
     "evs:verify": "python3 -m castlabs_evs.vmp verify-pkg dist/mac-arm64"
   },

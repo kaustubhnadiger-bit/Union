@@ -20,10 +20,12 @@ const BUFFER_MINUTES = 30;
 
 let schedule = { at: 0, races: [] };
 
-// Every calendar request gives up after 10 s, so a service that hangs (Jolpica did on 23 Nov 2026)
-// can't hold up the page.
+// Every calendar request gives up after 10 s, so a service that hangs can't hold up the page. It says
+// which app is asking: Jolpica's firewall answers Node's nameless requests with 403 Forbidden (what
+// looked like Jolpica being down on 23 and 27 Nov 2026).
+const USER_AGENT = `Union/${require('../../package.json').version} (desktop app)`;
 const getJson = async (url, ms = 10000) => {
-  const res = await fetch(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(ms) });
+  const res = await fetch(url, { headers: { accept: 'application/json', 'user-agent': USER_AGENT }, signal: AbortSignal.timeout(ms) });
   if (res.status === 429) throw new Error('rate-limited, try again in a minute');
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res.json();
@@ -69,13 +71,14 @@ function loadSchedule() {
 }
 async function fetchSchedule() {
   let races, firstError;
-  try { races = (await getJson(JOLPICA)).MRData.RaceTable.Races; if (!races?.length) throw new Error('empty calendar'); }
+  // A list only counts once it has races in it: an empty answer must never replace the saved one.
+  try { const list = (await getJson(JOLPICA))?.MRData?.RaceTable?.Races; if (!Array.isArray(list) || !list.length) throw new Error('empty calendar'); races = list; }
   catch (e) {
     firstError = e;
     console.warn('[live] Jolpica F1 calendar:', e.message, '— trying OpenF1');
     try { races = await openf1Races(); } catch (e2) { console.warn('[live] OpenF1 calendar:', e2.message); }
   }
-  if (races) { schedule = { at: Date.now(), races }; saveCalendar(races); health.report('f1-calendar', true); return races; }
+  if (races?.length) { schedule ={ at: Date.now(), races }; saveCalendar(races); health.report('f1-calendar', true); return races; }
   const saved = schedule.races.length ? schedule.races : savedCalendar();
   if (saved) { health.report('f1-calendar', false, { detail: 'showing the last saved schedule' }); schedule = { at: Date.now() - 5.5 * 3600 * 1000, races: saved }; return saved; } // try the services again in 30 min
   throw new Error(`F1 calendar unavailable (${firstError?.message || 'no data'})`);
@@ -157,7 +160,9 @@ async function motogpEvents() {
       // from the start of Q1 to the end of Q2.
       if (b.shortname === 'Q2' && mgp.some(x => x.shortname === 'Q1')) continue;
       const start = new Date(b.date_start);
-      const until = b.shortname === 'Q1' && q2 ? new Date(new Date(q2.date_start).getTime() + MOTOGP_MINUTES.Q2 * 60000) : new Date(start.getTime() + MOTOGP_MINUTES[b.shortname] * 60000);
+      // MotoGP's own end time; races and sprints have none (end = start), so those use the typical length.
+      const endOf = x => { const s = new Date(x.date_start), e = new Date(x.date_end); return e > s ? e : new Date(s.getTime() + MOTOGP_MINUTES[x.shortname] * 60000); };
+      const until = b.shortname === 'Q1' && q2 ? endOf(q2) : endOf(b);
       out.push({
         id: `motogp-${ev.id}-${b.shortname}`,
         notice: noticeFrom(b.status) || noticeFrom(ev.status), // MotoGP marks delayed / postponed / cancelled sessions
@@ -248,7 +253,16 @@ async function list() {
   const soon = e => new Date(e.startUtc).getTime() < horizon && new Date(e.endUtc) >= now;
   await Promise.all(f1.filter(soon).map(async e => { const url = await f1Photo(e.race); e.art = url ? { kind: 'photo', url } : null; }));
   for (const e of f1) delete e.race;
-  const events = [...f1, ...moto, ...ufc].filter(e => new Date(e.startUtc).getTime() < horizon).sort((a, b) => a.startUtc.localeCompare(b.startUtc)).map(e => {
+  const all = [...f1, ...moto, ...ufc].filter(e => new Date(e.startUtc).getTime() < horizon).sort((a, b) => a.startUtc.localeCompare(b.startUtc));
+  // A session is over once the next one of the same sport starts (Valencia FP2 and Qualifying were
+  // both "live" on 28 Nov 2026: FP2's estimated end ran past Qualifying's start).
+  const next = {};
+  for (let i = all.length - 1; i >= 0; i--) {
+    const e = all[i], n = next[e.sport];
+    if (n && n.notice !== 'Cancelled' && n.startUtc > e.startUtc && n.startUtc < e.endUtc) all[i] = { ...e, endUtc: n.startUtc };
+    next[e.sport] = e;
+  }
+  const events = all.map(e => {
     const s = new Date(e.startUtc), en = new Date(e.endUtc);
     // A cancelled session never counts as live; it stays in the schedule, marked.
     const status = e.notice === 'Cancelled' ? (now < s ? 'upcoming' : 'ended') : now >= s && now <= en ? 'live' : now < s ? 'upcoming' : 'ended';

@@ -62,10 +62,20 @@ function trackCache() {
 }
 const pause = ms => new Promise(r => setTimeout(r, ms)); // OpenF1's free tier allows 3 requests a second
 
+// First choice: MultiViewer's free circuit data (api.multiviewer.app, unofficial, no key), keyed by
+// the same circuit number F1's feed gives. OpenF1 is only a backup: it refuses every request without
+// a paid key while any F1 session is live, which is exactly when the banner needs the outline.
+async function multiviewerTrack(circuitKey) {
+  const c = await getJson(`https://api.multiviewer.app/api/v1/circuits/${circuitKey}/${new Date().getUTCFullYear()}`);
+  return Array.isArray(c?.x) && Array.isArray(c?.y) ? outline(c.x.map((x, i) => [x, c.y[i]])) : null;
+}
+
 async function f1Track(circuitKey) {
   const cache = trackCache();
-  if (cache[`f1-${circuitKey}`] !== undefined) return cache[`f1-${circuitKey}`];
+  if (cache[`f1-${circuitKey}`]) return cache[`f1-${circuitKey}`];
   let points = null;
+  try { points = await multiviewerTrack(circuitKey); } catch (err) { console.warn('[live] track outline (MultiViewer):', err.message); }
+  if (points) { cache[`f1-${circuitKey}`] = points; try { fs.writeFileSync(trackFile(), JSON.stringify(cache)); } catch { /* fine */ } return points; }
   try {
     const now = Date.now();
     const sessions = (await getJson(`https://api.openf1.org/v1/sessions?circuit_key=${circuitKey}`))
@@ -143,13 +153,21 @@ function f1View(st) {
     country: info.Meeting?.Country?.Code || '',
     status: finished ? 'finished' : status === 'Started' ? 'running' : status === 'Aborted' ? 'stopped' : 'waiting',
     lap: st.LapCount ? { now: st.LapCount.CurrentLap, total: st.LapCount.TotalLaps } : null,
-    remaining: !st.LapCount && st.ExtrapolatedClock?.Remaining ? st.ExtrapolatedClock.Remaining.replace(/^00:/, '') : null,
+    clock: !st.LapCount ? f1Clock(st.ExtrapolatedClock) : null,
     // Double yellow = race control's latest yellow is DOUBLE YELLOW (F1's track status says only "yellow").
     flag: flagKind ? { kind: flagKind, double: flagKind === 'yellow' && /DOUBLE/.test(msg?.Flag || ''), text: flagText(flagKind, msg) } : null,
     weather: w.AirTemp ? { air: Number(w.AirTemp), track: Number(w.TrackTemp), rain: w.Rainfall === '1' || Number(w.Rainfall) > 0, wind: Number(w.WindSpeed) } : null,
     delay: f1Delay(st, status, finished),
     rows,
   };
+}
+// Time left in practice and qualifying. F1 sends it only when the clock starts or stops ("40:01 left
+// at 17:19:58, counting"), not every second, so the banner counts down from that itself.
+function f1Clock(c) {
+  const m = /^(\d+):(\d{2}):(\d{2})$/.exec(c?.Remaining || '');
+  if (!m) return null;
+  const at = Date.parse(c.Utc) || Date.now();
+  return { seconds: +m[1] * 3600 + +m[2] * 60 + +m[3], at, running: c.Extrapolating === true };
 }
 // Delays: race control announces them ("START DELAYED", "RACE SUSPENDED", "THE RACE WILL RESUME
 // AT 15:32"). Times are the track's local time, shown as they are. Gone once the session (re)starts.
@@ -179,7 +197,13 @@ function f1Live() {
     timer = setTimeout(async () => {
       timer = null;
       const view = f1View(state);
-      if (view.circuitKey && view.circuitKey !== trackKey) { trackKey = view.circuitKey; track = undefined; f1Track(trackKey).then(t => { track = t; emit(); }); }
+      if (view.circuitKey && view.circuitKey !== trackKey) {
+        const key = trackKey = view.circuitKey; track = undefined;
+        f1Track(key).then(t => {
+          track = t; emit();
+          if (!t) setTimeout(() => { if (trackKey === key && !track) trackKey = undefined; }, 120000); // no outline: try again in 2 min
+        });
+      }
       onUpdate({ ...view, track: track ? { path: track } : null, updatedAt: Date.now() });
     }, 1000);
   };
@@ -297,7 +321,8 @@ function motoView(lt, circuit, weather) {
     circuit: head.circuit_name || '',
     status: finished ? 'finished' : 'running',
     lap: total ? { now: Math.min(total, leaderLaps + (finished ? 0 : 1)), total } : null,
-    remaining: !total && left > 0 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : null,
+    // Polled every 4 s; the banner counts the seconds in between (stopped while red-flagged).
+    clock: !total && left > 0 ? { seconds: left, at: Date.now(), running: !finished && !red } : null,
     flag: kind ? { kind, text: kind === 'red' ? 'Red Flag' : 'Chequered Flag' } : null,
     // Delayed / postponed / cancelled per MotoGP's own status; the start time is the track's local time.
     delay: motoDelay(head),
@@ -316,7 +341,7 @@ function motoDelay(head) {
 }
 
 function motoLive() {
-  let stopped = false, timer = null, weather = null, weatherAt = 0, circuit = null;
+  let stopped = false, timer = null, weather = null, weatherAt = 0, circuit = null, clockSeen = { seconds: Infinity, at: 0, falling: false };
   const fixture = process.env.UNION_LIVE_FIXTURE && JSON.parse(fs.readFileSync(process.env.UNION_LIVE_FIXTURE, 'utf8')).motogp;
   async function tick() {
     if (stopped) return;
@@ -334,7 +359,14 @@ function motoLive() {
           weather = { air: c.temperature_2m, track: null, rain: c.precipitation > 0, wind: Math.round(c.wind_speed_10m / 3.6 * 10) / 10 };
         } catch { /* keep the last one */ }
       }
-      onUpdate({ ...motoView(lt, circuit, weather), updatedAt: Date.now() });
+      const view = motoView(lt, circuit, weather);
+      // The feed's time left only counts while the session runs (before the start it sits at 900).
+      // Count it in between polls only while it has been going down; count from when it last changed.
+      if (view.clock) {
+        if (view.clock.seconds !== clockSeen.seconds) clockSeen = { seconds: view.clock.seconds, at: Date.now(), falling: Number.isFinite(clockSeen.seconds) && view.clock.seconds < clockSeen.seconds };
+        view.clock = { seconds: clockSeen.seconds, at: clockSeen.at, running: view.clock.running && clockSeen.falling && Date.now() - clockSeen.at < 15000 };
+      }
+      onUpdate({ ...view, updatedAt: Date.now() });
     } catch (err) {
       console.warn('[live] MotoGP:', err.message);
       onUpdate({ sport: 'motogp', error: 'Couldn’t reach MotoGP live timing. Retrying…' });
