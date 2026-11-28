@@ -23,6 +23,12 @@ Views.liveBanner = function liveBanner() {
   let rotateAt = 0;
   let hovering = false;
   let pinger = null;
+  // F1 / MotoGP time left: counts down from the last value the feed sent ("44:36", "1:02:10").
+  const timeLeft = c => {
+    const s = Math.max(0, Math.round(c.seconds - (c.running ? (Date.now() - c.at) / 1000 : 0)));
+    const hh = Math.floor(s / 3600), mm = Math.floor(s / 60) % 60, ss = String(s % 60).padStart(2, '0');
+    return hh ? `${hh}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`;
+  };
 
   const stopOff = union.live.onTiming(v => { const s = v && slides.get(v.sport); if (s) s.update(v); });
   el.addEventListener('mouseenter', () => { hovering = true; });
@@ -217,6 +223,8 @@ Views.liveBanner = function liveBanner() {
       const f = freshText(view);
       ui.fresh.textContent = f.text;
       ui.fresh.classList.toggle('stale', f.stale);
+      const clockEl = ui.lap.querySelector('.lb-clock');
+      if (clockEl && view?.clock) clockEl.textContent = timeLeft(view.clock);
     }
     // Before the start: the event's own name and session, the track and weather, a countdown;
     // the timing table waits (the feed still has the previous session in it).
@@ -262,7 +270,7 @@ Views.liveBanner = function liveBanner() {
       ui.lap.replaceChildren(finished ? h('span', {}, 'FINISHED')
         : view.delay ? delayNote(view.delay)
         : view.lap ? h('span', {}, 'LAP ', h('b', {}, String(view.lap.now ?? '–')), h('em', {}, ` / ${view.lap.total ?? '–'}`))
-        : view.remaining ? h('span', {}, h('b', {}, view.remaining), h('em', {}, ' left'))
+        : view.clock ? h('span', {}, h('b.lb-clock', {}, timeLeft(view.clock)), h('em', {}, ' left'))
         : h('span', {}, view.status === 'waiting' ? 'STARTING SOON' : view.status === 'stopped' ? 'STOPPED' : ''));
       const pct = finished ? 100 : view.lap?.total ? Math.min(100, (view.lap.now / view.lap.total) * 100) : 0;
       ui.progress.firstChild.style.width = `${pct}%`;
