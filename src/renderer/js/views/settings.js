@@ -268,7 +268,9 @@ Views.settings = async function settingsView(root) {
     section('playback', 'Playback', null, card(
       row('Playback engine', 'castLabs Electron with Google’s Widevine. Netflix & Prime need the signed build.', engineLine),
       row('Open Apple TV titles in Apple’s TV app', 'Apple refuses to license the in-app player (error -1002), so Apple TV plays in its own app.', toggle(s.appleTvInTvApp, v => save({ appleTvInTvApp: v }))),
-      row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))))),
+      row('Skip intros and recaps', 'Presses the service’s own “Skip” button for you.', toggle(s.autoSkip, v => save({ autoSkip: v }))),
+      row('Same Window', 'Shows play inside Union’s own window instead of opening a separate player window. Close it (✕ or Esc) and you’re back where you were. Turn it on where only one window can show at a time, like a Steam Deck in Game Mode. Applies the next time something starts playing.',
+        toggle(Boolean(s.sameWindow), v => save({ sameWindow: v }))))),
 
     section('region', 'Region & VPN', s.vpnProvider === 'nord' ? 'Union uses NordVPN for the player only; the rest of your Mac is untouched. The VPN switch is in the top bar.' : 'Use any VPN app (for example the free Proton VPN). Union notices your country by itself; the VPN switch in the top bar lights up while you appear to be abroad.', card(
       row('You appear to be in', null, whereLine, h('button.btn.btn-glass.btn-sm', { onclick: () => renderWhere(true) }, 'Check again')),

@@ -5,6 +5,8 @@
 const { BrowserWindow, WebContentsView } = require('electron');
 const { byKey } = require('../services/providers');
 const runtime = require('./automation/runtime');
+const settings = require('../services/settings');
+const { inWindowPlayer } = require('./inWindow');
 
 const RECIPES = {
   netflix: require('./automation/netflix'),
@@ -19,8 +21,10 @@ let player = null;
 let current = null;
 let chrome = null; // the app's own layer over the page (Cancel screen / ✕ button)
 let onEvent = () => {};
+let hostWindow = () => null; // Union's window, for "Same Window" (see inWindow.js)
 
 function setEventHandler(fn) { onEvent = fn; }
+function setHost(fn) { hostWindow = fn; }
 
 function inject(wc) {
   if (!current) return;
@@ -171,16 +175,24 @@ function open(opts) {
   current = { ...opts, serviceName: provider?.name || opts.service, version: Date.now() };
 
   if (!player || player.isDestroyed()) {
-    player = new BrowserWindow({
-      width: 1280, height: 800, backgroundColor: '#000000', show: false,
-      title: provider ? `${provider.name} · Union` : 'Union',
-      titleBarStyle: 'hidden',
-      webPreferences: {
-        partition: 'persist:streaming', // shared, persistent cookies = log in once
-        contextIsolation: true, nodeIntegration: false, sandbox: true,
-        backgroundThrottling: false,
-      },
-    });
+    const webPreferences = {
+      partition: 'persist:streaming', // shared, persistent cookies = log in once
+      contextIsolation: true, nodeIntegration: false, sandbox: true,
+      backgroundThrottling: false,
+    };
+    // "Same Window" (Settings → Playback): inside Union's window. Otherwise a window of its own.
+    // (UNION_PLAYER_IN_WINDOW=1 forces it, for testing.)
+    const main = hostWindow();
+    const same = (settings.get().sameWindow || process.env.UNION_PLAYER_IN_WINDOW === '1') && main && !main.isDestroyed();
+    player = same
+      ? inWindowPlayer(main, { backgroundColor: '#000000', webPreferences })
+      : new BrowserWindow({
+        width: 1280, height: 800, backgroundColor: '#000000', show: false,
+        title: provider ? `${provider.name} · Union` : 'Union',
+        titleBarStyle: 'hidden',
+        webPreferences,
+      });
+    const inWindow = !(player instanceof BrowserWindow);
     const wc = player.webContents;
     chrome = addChrome(player);
     // A page asking "Leave site?" on close: ignore it and close anyway.
@@ -220,6 +232,8 @@ function open(opts) {
       // service's own login (e.g. FanCode's phone number + OTP) instead.
       if (host === 'accounts.google.com') { onEvent({ type: 'google-signin', service: current?.service }); return { action: 'deny' }; }
       const ok = Object.values(byKey).some(p => p.domains.some(d => host === d || host.endsWith(`.${d}`))) || /(^|\.)(apple|amazon|google)\.com$/.test(host);
+      // Same Window: no pop-up windows either, so the sign-in page opens in place.
+      if (ok && inWindow) { wc.loadURL(url).catch(() => {}); return { action: 'deny' }; }
       return ok ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, webPreferences: { partition: 'persist:streaming' } } } : { action: 'deny' };
     });
 
@@ -254,4 +268,4 @@ function open(opts) {
 
 const isOpen = () => Boolean(player && !player.isDestroyed());
 
-module.exports = { open, close, isOpen, setEventHandler };
+module.exports = { open, close, isOpen, setEventHandler, setHost };
