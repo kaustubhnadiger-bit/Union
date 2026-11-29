@@ -6,7 +6,6 @@ const { BrowserWindow, WebContentsView } = require('electron');
 const { byKey } = require('../services/providers');
 const platform = require('../platform');
 const padKeys = require('../padKeys');
-const { inWindowPlayer } = require('./inWindow');
 // Game controller in the player: A = play/pause, d-pad = seek / volume, B = back to Union.
 const PAD_SCRIPT = `${require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'js', 'gamepad.js'), 'utf8')}
 window.UnionPad({ up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'Space', b: 'Escape' }, key => {
@@ -14,6 +13,8 @@ window.UnionPad({ up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'Spac
   ((f && f.contentWindow && f.contentWindow.console) || console).log('__UNION__' + JSON.stringify({ type: 'pad', key }));
 }, { needFocus: false });`;
 const runtime = require('./automation/runtime');
+const settings = require('../services/settings');
+const { inWindowPlayer } = require('./inWindow');
 
 const RECIPES = {
   netflix: require('./automation/netflix'),
@@ -28,7 +29,7 @@ let player = null;
 let current = null;
 let chrome = null; // the app's own layer over the page (Cancel screen / ✕ button)
 let onEvent = () => {};
-let hostWindow = () => null; // Union's window (for the in-window player on the Steam Deck)
+let hostWindow = () => null; // Union's window, for "Same Window" (see inWindow.js)
 
 function setEventHandler(fn) { onEvent = fn; }
 function setHost(fn) { hostWindow = fn; }
@@ -188,9 +189,11 @@ function open(opts) {
       contextIsolation: true, nodeIntegration: false, sandbox: true,
       backgroundThrottling: false,
     };
+    // "Same Window" (Settings → Playback): inside Union's window. Otherwise a window of its own.
+    // (UNION_PLAYER_IN_WINDOW=1 forces it, for testing.)
     const main = hostWindow();
-    // Steam Deck Game Mode: inside Union's window (one window at a time there). Elsewhere: its own window.
-    player = platform.playerInWindow && main && !main.isDestroyed()
+    const same = (settings.get().sameWindow || process.env.UNION_PLAYER_IN_WINDOW === '1') && main && !main.isDestroyed();
+    player = same
       ? inWindowPlayer(main, { backgroundColor: '#000000', webPreferences })
       : new BrowserWindow({
         width: 1280, height: 800, backgroundColor: '#000000', show: false,
@@ -239,7 +242,7 @@ function open(opts) {
       // service's own login (e.g. FanCode's phone number + OTP) instead.
       if (host === 'accounts.google.com') { onEvent({ type: 'google-signin', service: current?.service }); return { action: 'deny' }; }
       const ok = Object.values(byKey).some(p => p.domains.some(d => host === d || host.endsWith(`.${d}`))) || /(^|\.)(apple|amazon|google)\.com$/.test(host);
-      // In-window player (Game Mode): no pop-up windows there, so the sign-in page opens in place.
+      // Same Window: no pop-up windows either, so the sign-in page opens in place.
       if (ok && inWindow) { wc.loadURL(url).catch(() => {}); return { action: 'deny' }; }
       return ok ? { action: 'allow', overrideBrowserWindowOptions: { width: 520, height: 720, webPreferences: { partition: 'persist:streaming' } } } : { action: 'deny' };
     });

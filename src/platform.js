@@ -8,9 +8,6 @@ const isMac = process.platform === 'darwin';
 const isLinux = process.platform === 'linux';
 // Launched from Steam's Game Mode (gamescope): start in TV mode, made for a controller.
 const steamGameMode = isLinux && (process.env.SteamGamepadUI === '1' || Boolean(process.env.GAMESCOPE_WAYLAND_DISPLAY));
-// Game Mode shows one window at a time: the player opens inside Union's window there
-// (src/player/inWindow.js). UNION_PLAYER_IN_WINDOW=1 forces it, for testing on a Mac.
-const playerInWindow = steamGameMode || process.env.UNION_PLAYER_IN_WINDOW === '1';
 
 const NAV_HEIGHT = 64; // keep in step with --nav-h in tokens.css
 
@@ -81,4 +78,4 @@ function allowOwnSecretStore(safeStorage) {
   if (isLinux && typeof safeStorage.setUsePlainTextEncryption === 'function') safeStorage.setUsePlainTextEncryption(true);
 }
 
-module.exports = { isWin, isMac, isLinux, steamGameMode, playerInWindow, useOwnSecretStore, allowOwnSecretStore, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore, appleTvTarget, appleTvLink, isCloseShortcut, otherVpnApps, protonDownload };
+module.exports = { isWin, isMac, isLinux, steamGameMode, useOwnSecretStore, allowOwnSecretStore, platform: process.platform, mainWindowChrome, playerWindowChrome, updateTitleBar, nordVpnApps, secretStore, appleTvTarget, appleTvLink, isCloseShortcut, otherVpnApps, protonDownload };

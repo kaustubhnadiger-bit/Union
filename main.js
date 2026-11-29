@@ -90,7 +90,7 @@ function applyTvMode(on) {
 
 const send = (channel, payload) => mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents.send(channel, payload);
 
-player.setHost(() => mainWindow); // the Steam Deck's in-window player lives in Union's window
+player.setHost(() => mainWindow); // "Same Window" puts the player inside Union's window
 player.setEventHandler(evt => {
   // Remember sign-in state so the next Play can skip services you're signed out of.
   if (evt.type === 'login') auth.record(evt.service, false);

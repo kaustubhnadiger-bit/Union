@@ -1,7 +1,8 @@
-// Steam Deck Game Mode shows one window at a time, so there the player can't be a window of its
-// own: it becomes a full-size layer inside Union's window instead (and goes away on close, leaving
-// Union as it was). This object stands in for the player's BrowserWindow, with just the parts
-// playerWindow.js uses, so the rest of the player works the same either way.
+// "Same Window" (Settings → Playback): the player becomes a full-size layer inside Union's window
+// instead of a window of its own, and goes away on close, leaving Union as it was. For places that
+// show one window at a time, like a Steam Deck in Game Mode. This object stands in for the
+// player's BrowserWindow, with just the parts playerWindow.js uses, so the rest of the player works
+// the same either way.
 const { EventEmitter } = require('events');
 const { View, WebContentsView } = require('electron');
 
@@ -13,6 +14,7 @@ function inWindowPlayer(host, { backgroundColor = '#000000', webPreferences } = 
   page.setBackgroundColor(backgroundColor);
   contentView.addChildView(page);
   let destroyed = false, shown = false, announced = false;
+  let madeFull = false; // we put Union's window in full screen for playing (so we undo it after)
 
   const fit = () => {
     if (destroyed || host.isDestroyed()) return;
@@ -35,6 +37,7 @@ function inWindowPlayer(host, { backgroundColor = '#000000', webPreferences } = 
     for (const [e, fn] of Object.entries(hostEvents)) host.removeListener(e, fn);
     if (!host.isDestroyed()) {
       if (shown) host.contentView.removeChildView(contentView);
+      if (madeFull && host.isFullScreen()) host.setFullScreen(false);
       host.webContents.focus(); // keys (and the controller) go back to Union
     }
     if (!page.webContents.isDestroyed()) page.webContents.close();
@@ -54,9 +57,13 @@ function inWindowPlayer(host, { backgroundColor = '#000000', webPreferences } = 
     },
     focus() { if (destroyed || host.isDestroyed()) return; host.focus(); page.webContents.focus(); },
     isFocused: () => shown && !destroyed && !host.isDestroyed() && host.isFocused(),
-    // Union's window already fills the screen in Game Mode: nothing to switch.
-    setFullScreen() {},
-    isFullScreen: () => false,
+    // Full screen = Union's window. If it already was (TV mode, Game Mode), it stays that way.
+    setFullScreen(on) {
+      if (destroyed || host.isDestroyed()) return;
+      if (on && !host.isFullScreen()) { madeFull = true; host.setFullScreen(true); }
+      else if (!on && madeFull) { madeFull = false; host.setFullScreen(false); }
+    },
+    isFullScreen: () => madeFull && !host.isDestroyed() && host.isFullScreen(),
     loadURL(url) {
       const p = page.webContents.loadURL(url).catch(() => {}); // failures arrive as did-fail-load
       if (!announced) { announced = true; setImmediate(() => events.emit('ready-to-show')); }
