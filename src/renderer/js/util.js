@@ -76,11 +76,13 @@ window.U = (() => {
   const set = patch => { Object.assign(state, patch); subs.forEach(fn => fn(state)); };
   const subscribe = fn => { subs.add(fn); return () => subs.delete(fn); };
 
-  // Mac vs Windows wording (src/platform.js has the main-process side).
+  // Mac / Windows / Linux (Steam Deck) wording (src/platform.js has the main-process side).
   const isWin = window.union?.platform === 'win32';
-  const device = isWin ? 'PC' : 'Mac';
-  const secretStore = isWin ? 'Windows' : 'the macOS Keychain';
-  const appleTvTarget = window.union?.appleTvTarget || (isWin ? 'your browser' : 'Apple’s TV app');
+  const isLinux = window.union?.platform === 'linux';
+  const isMac = !isWin && !isLinux;
+  const device = isWin ? 'PC' : isLinux ? 'Steam Deck' : 'Mac';
+  const secretStore = isWin ? 'Windows' : isLinux ? 'Union' : 'the macOS Keychain';
+  const appleTvTarget = window.union?.appleTvTarget || (isMac ? 'Apple’s TV app' : 'your browser');
 
-  return { isWin, device, secretStore, appleTvTarget, img, h, countryName, flag, fmtTime, fmtDay, localTime, localDay, tzName, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
+  return { isWin, isLinux, isMac, device, secretStore, appleTvTarget, img, h, countryName, flag, fmtTime, fmtDay, localTime, localDay, tzName, fmtDate, countdown, ago, runtime, debounce, toast, modal, state, set, subscribe };
 })();

@@ -5,6 +5,13 @@
 const { BrowserWindow, WebContentsView } = require('electron');
 const { byKey } = require('../services/providers');
 const platform = require('../platform');
+const padKeys = require('../padKeys');
+// Game controller in the player: A = play/pause, d-pad = seek / volume, B = back to Union.
+const PAD_SCRIPT = `${require('fs').readFileSync(require('path').join(__dirname, '..', 'renderer', 'js', 'gamepad.js'), 'utf8')}
+window.UnionPad({ up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'Space', b: 'Escape' }, key => {
+  const f = document.getElementById('__union_log');
+  ((f && f.contentWindow && f.contentWindow.console) || console).log('__UNION__' + JSON.stringify({ type: 'pad', key }));
+}, { needFocus: false });`;
 const runtime = require('./automation/runtime');
 
 const RECIPES = {
@@ -28,6 +35,7 @@ function inject(wc) {
   const recipe = RECIPES[current.service] || (() => ({}));
   const code = `(${runtime.toString()})(${JSON.stringify(current)}, ${recipe.toString()});`;
   wc.executeJavaScript(code, true).catch(() => { /* page navigated mid-injection; next load re-injects */ });
+  wc.executeJavaScript(PAD_SCRIPT, true).catch(() => {});
 }
 
 // Genuine mouse input (isTrusted = true), for players that ignore script clicks on Play.
@@ -197,6 +205,7 @@ function open(opts) {
       if (typeof message !== 'string' || !message.startsWith('__UNION__')) return;
       let msg; try { msg = JSON.parse(message.slice(9)); } catch { return; }
       if (msg.type === 'close') return close();
+      if (msg.type === 'pad') { if (player?.isFocused()) msg.key === 'Escape' ? close() : padKeys.press(wc, msg.key); return; }
       if (msg.type === 'wake') return chrome?.wake();
       if (msg.type === 'playing') setTimeout(() => fillScreen(wc), 800);
       // The page script lifted its cover (video playing, or it needs you): swap Cancel for the ✕.

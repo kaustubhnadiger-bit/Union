@@ -221,9 +221,9 @@ Views.settings = async function settingsView(root) {
         h('p', {}, 'This can’t be undone. Union will:'),
         h('ul.delete-list', {},
           h('li', {}, 'Sign you out of every streaming service'),
-          h('li', {}, U.isWin ? 'Remove your NordVPN login' : 'Remove your NordVPN login (and its Keychain entry)'),
+          h('li', {}, !U.isMac ? 'Remove your NordVPN login' : 'Remove your NordVPN login (and its Keychain entry)'),
           h('li', {}, 'Delete your settings, Continue Watching, My List and all caches'),
-          h('li', {}, info.packaged ? (U.isWin ? 'Uninstall Union, then quit' : 'Move Union to the Trash, then quit') : 'Quit (this is a development build, so the app files stay)'))),
+          h('li', {}, info.packaged ? (U.isWin ? 'Uninstall Union, then quit' : U.isLinux ? 'Delete the Union app file, then quit (remove it from your Steam library yourself)' : 'Move Union to the Trash, then quit') : 'Quit (this is a development build, so the app files stay)'))),
       actions: [{ label: 'Cancel' }, { label: 'Delete everything', danger: true, onClick: async () => {
         document.body.append(h('div.goodbye', {}, h('div.splash-mark'), h('div', {}, 'Removing Union…')));
         try { await union.app.uninstall(); } catch (e) { document.querySelector('.goodbye')?.remove(); toast(`Couldn’t delete: ${e.message}`, { error: true }); }
@@ -282,7 +282,7 @@ Views.settings = async function settingsView(root) {
       s.vpnProvider === 'nord' ? card(
         s.nord?.builtIn ? h('div.set-row.stacked', {}, h('div.set-label', {}, 'NordVPN login', h('small', {}, 'Built into this test build: nothing to set up.'))) : h('div.set-row.stacked', {},
           h('div.set-label', {}, 'NordVPN login',
-            h('small', {}, `Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this ${U.device}; the password is encrypted by ${U.secretStore}.`)),
+            h('small', {}, `Use your NordVPN service credentials, not your normal Nord email and password: Nord Account (my.nordaccount.com) → NordVPN → “Set up NordVPN manually”. Stored only on this ${U.device}; ${U.isLinux ? 'the password is scrambled by Union (SteamOS has no keychain in Game Mode)' : `the password is encrypted by ${U.secretStore}`}.`)),
           h('div.nord-form', {}, nordUser, nordPass,
             h('button.btn.btn-primary.btn-sm', { onclick: saveNord }, 'Save & test'),
             s.nord?.hasPassword ? h('button.btn.btn-glass.btn-sm', { onclick: () => U.modal({ title: 'Remove NordVPN login?', body: 'The VPN switch will stop working until you add it again.', actions: [{ label: 'Cancel' }, { label: 'Remove', primary: true, onClick: async () => { await union.vpn.clearLogin(); toast('NordVPN login removed'); V.refresh(); App.route(); } }] }) }, 'Remove') : null),

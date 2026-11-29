@@ -73,6 +73,8 @@ function load() {
   if (saved.vpnProvider === undefined && saved.nord?.passwordEnc) cache.vpnProvider = 'nord';
   // Friends test build: NordVPN comes built in, so it's on by default (Automatic).
   if (bundledNord()) { if (saved.vpnProvider === undefined) cache.vpnProvider = 'nord'; if (saved.vpnMode === undefined) cache.vpnMode = 'auto'; }
+  // Steam Deck in Game Mode: start in TV mode (made for the controller) until you turn it off.
+  if (saved.tvMode === undefined && require('../platform').steamGameMode) cache.tvMode = true;
   if (!cache.tmdbToken) {
     cache.tmdbToken = tokenFromEnvFile();
     if (cache.tmdbToken) save();

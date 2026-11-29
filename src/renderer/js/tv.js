@@ -156,5 +156,17 @@ window.TV = (() => {
     else { watcher.disconnect(); document.querySelectorAll('.tv-focus').forEach(x => x.classList.remove('tv-focus')); }
   }
 
+  // A game controller (the Steam Deck's buttons): d-pad / left stick = arrows, A = Enter,
+  // B = Esc (back), Y = search. Pressing one with TV mode off turns TV mode on, as that's what moves.
+  window.UnionPad({ up: 'Up', down: 'Down', left: 'Left', right: 'Right', a: 'Enter', b: 'Escape', y: '/' }, key => {
+    if (!on()) {
+      apply(true);
+      union.settings.set({ tvMode: true }).catch(() => {});
+      U.toast('Controller found, so TV mode is on: the d-pad moves, A opens, B goes back, Y searches', { ms: 4500 });
+      if (key === 'Enter' || key === 'Escape') return; // that first press only switched TV mode on
+    }
+    union.pad(key);
+  });
+
   return { apply, on };
 })();

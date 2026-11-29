@@ -94,6 +94,7 @@ async function uninstall({ vpn, auth, player }) {
   auth.forgetAll();
   vpn.clearCredentials();
   if (platform.isWin) return uninstallWindows(paths);
+  if (platform.isLinux) return uninstallLinux(paths);
   // 2. The app goes to the Trash (packaged builds only; never the Electron used for development).
   let trashed = null;
   const bundle = path.resolve(process.execPath, '..', '..', '..');
@@ -127,6 +128,22 @@ function uninstallWindows(paths) {
   spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   setTimeout(() => app.exit(0), 400);
   return { paths, trashed: runUninstaller ? uninstaller : null };
+}
+
+// Linux (Steam Deck): after Union quits, delete the data folders and the AppImage file itself.
+// Steam's library entry stays: Steam keeps it outside Union, so you remove that in Steam.
+function uninstallLinux(paths) {
+  const appImage = process.env.APPIMAGE;
+  const removeApp = app.isPackaged && !TEST && /\.AppImage$/i.test(appImage || '') && fs.existsSync(appImage);
+  const q = s => `'${String(s).replace(/'/g, `'\\''`)}'`;
+  const script = [
+    `while kill -0 ${process.pid} 2>/dev/null; do sleep 0.2; done`, 'sleep 1',
+    ...paths.map(p => `rm -rf ${q(p)}`),
+    ...(removeApp ? [`rm -f ${q(appImage)}`] : []),
+  ].join('\n');
+  spawn('/bin/sh', ['-c', script], { detached: true, stdio: 'ignore' }).unref();
+  setTimeout(() => app.exit(0), 400);
+  return { paths, trashed: removeApp ? appImage : null };
 }
 
 module.exports = { tidyStrayFolder, cacheSize, clearCache, uninstall, isTest: TEST };

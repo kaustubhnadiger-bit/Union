@@ -13,6 +13,7 @@
     "dist:dmg:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --mac dmg --arm64 -c.directories.output=release/public --publish never",
     "dist:win": "node scripts/bundle-tmdb-key.js && electron-builder --win nsis --x64 -c.directories.output=release --publish never",
     "dist:win:public": "node scripts/bundle-tmdb-key.js --none && electron-builder --win nsis --x64 -c.directories.output=release/public --publish never",
+    "dist:deck": "node scripts/bundle-tmdb-key.js && electron-builder --linux AppImage --x64 -c.electronDist=../electron-linux/dist -c.directories.output=release/steamdeck --publish never",
     "dist:friends": "node scripts/friends-build.js mac",
     "dist:dad": "node scripts/friends-build.js mac --dad",
     "evs:signup": "python3 -m castlabs_evs.account signup",
@@ -68,6 +69,13 @@
       ]
     },
     "afterSign": "scripts/evs-sign-win.js",
+    "linux": {
+      "target": [{ "target": "AppImage", "arch": ["x64"] }],
+      "icon": "build/icon.png",
+      "category": "AudioVideo",
+      "synopsis": "All your streaming services in one place",
+      "artifactName": "Union-${version}-steamdeck.${ext}"
+    },
     "win": {
       "target": [
         {

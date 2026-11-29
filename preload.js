@@ -13,7 +13,8 @@ const on = (channel, fn) => {
 };
 
 contextBridge.exposeInMainWorld('union', {
-  platform: process.platform, // 'darwin' | 'win32' (see src/platform.js)
+  platform: process.platform, // 'darwin' | 'win32' | 'linux' (see src/platform.js)
+  pad: key => ipcRenderer.send('pad:key', key), // a game controller button → a real key press (src/padKeys.js)
   appleTvTarget: ipcRenderer.sendSync('platform:appleTvTarget'), // 'Apple’s TV app' | 'your browser'
   ...(process.env.UNION_TEST_HOOKS ? { test: { openPlayer: x => call('test:openPlayer', x), window: what => call('test:window', what) } } : {}),
   settings: { get: () => call('settings:get'), set: patch => call('settings:set', patch), testTmdb: () => call('tmdb:test') },

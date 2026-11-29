@@ -17,11 +17,13 @@ window.V = (() => {
   // Step-by-step for the free Proton VPN (shared by the first-run setup and Settings).
   function appSteps() {
     const link = (label, url) => h('a.setup-link', { href: '#', onclick: e => { e.preventDefault(); union.openExternal(url); } }, label, ' ↗');
-    const win = window.union?.platform === 'win32';
+    const win = window.union?.platform === 'win32', linux = window.union?.platform === 'linux';
+    const dl = linux ? ['your Steam Deck (Desktop Mode)', 'protonvpn.com/download-linux', 'https://protonvpn.com/download-linux']
+      : win ? ['your PC', 'protonvpn.com/download-windows', 'https://protonvpn.com/download-windows'] : ['your Mac', 'protonvpn.com/download-macos', 'https://protonvpn.com/download-macos'];
     return h('div', {},
       h('ol.setup-steps', {},
         h('li', {}, 'Create a free Proton account: ', link('account.protonvpn.com/signup', 'https://account.protonvpn.com/signup?plan=free'), '.'),
-        h('li', {}, `Download Proton VPN for your ${win ? 'PC' : 'Mac'}: `, link(win ? 'protonvpn.com/download-windows' : 'protonvpn.com/download-macos', win ? 'https://protonvpn.com/download-windows' : 'https://protonvpn.com/download-macos'), ', install it and sign in.'),
+        h('li', {}, `Download Proton VPN for ${dl[0]}: `, link(dl[1], dl[2]), ', install it and sign in.'),
         h('li', {}, 'Click ', h('b', {}, 'Quick Connect'), '. The free plan picks one of its 10 countries for you; a paid plan lets you choose the country.'),
         h('li', {}, 'That’s it: Union notices your new country by itself and the VPN switch lights up. Disconnect in Proton to come back home.')),
       h('p.setup-hint', { style: { marginTop: '10px' } }, 'Proton covers your whole computer, not just Union. Streaming services can block free VPNs; Proton only guarantees streaming on its paid plans.'));

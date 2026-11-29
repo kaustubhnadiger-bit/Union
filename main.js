@@ -1,7 +1,7 @@
 // Union — Electron main process.
 // Engine: castLabs Electron for Content Security (Widevine CDM). Startup pattern from the castLabs README:
 // wait for components.whenReady() before opening windows that play DRM video.
-const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen, net } = require('electron');
+const { app, components, BrowserWindow, ipcMain, session, shell, nativeTheme, screen, net, safeStorage } = require('electron');
 
 // Test hook (only with UNION_TEST_BLOCK=<file>): requests to any host named in that file (one per
 // line, checked on every request) fail as if the service were down. For testing outage handling.
@@ -34,8 +34,10 @@ const ratings = require('./src/services/ratings');
 const watchlist = require('./src/services/watchlist');
 const justwatch = require('./src/services/justwatch');
 const appData = require('./src/services/appData');
+const padKeys = require('./src/padKeys');
 
 app.setName('Union');
+platform.useOwnSecretStore(app); // Linux (Steam Deck): one password store in Game Mode and Desktop Mode
 // The app used to be called "The Union". Keep its data folder (logins, settings, Continue
 // Watching) where it was, so the rename doesn't sign you out of everything.
 app.setPath('userData', path.join(app.getPath('appData'), 'The Union'));
@@ -128,6 +130,8 @@ vpn.setChangeHandler(st => { send('vpn:changed', st); send('region:changed', st.
 
 // ---------- IPC: everything the UI can ask for ----------
 // Read once by preload (sync): where Apple TV titles open, for the UI's wording.
+// Game controller in Union's window (src/renderer/js/gamepad.js): press the matching real key.
+ipcMain.on('pad:key', (e, key) => { if (mainWindow && e.sender === mainWindow.webContents) padKeys.press(e.sender, key); });
 ipcMain.on('platform:appleTvTarget', e => { e.returnValue = platform.appleTvTarget(); });
 
 const handle = (channel, fn) => ipcMain.handle(channel, async (_e, ...args) => {
@@ -363,6 +367,7 @@ app.on('second-instance', () => {
 // ---------- startup ----------
 app.whenReady().then(async () => {
   if (!firstInstance) return;
+  platform.allowOwnSecretStore(safeStorage);
   // Windows draws its title-bar buttons itself: keep them readable after a light/dark switch (no-op on Mac).
   nativeTheme.on('updated', () => platform.updateTitleBar(mainWindow, nativeTheme.shouldUseDarkColors));
   app.userAgentFallback = cleanUserAgent(app.userAgentFallback);
