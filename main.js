@@ -375,6 +375,10 @@ app.whenReady().then(async () => {
   streaming.setUserAgent(cleanUserAgent(streaming.getUserAgent()));
 
   appData.tidyStrayFolder();
+  // Steam Deck: give Union's Steam library entry its art (src/steamArt.js). Only adds missing files.
+  if (platform.isLinux && app.isPackaged) {
+    setTimeout(() => { try { const added = require('./src/steamArt').install(); if (added.length) console.log('[steam] library art added:', added.length, 'files'); } catch (e) { console.error('[steam] art:', e.message); } }, 3000);
+  }
   createMainWindow(); // our UI doesn't need DRM, so show it straight away
 
   try {
